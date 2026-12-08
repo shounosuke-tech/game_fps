@@ -1,0 +1,194 @@
+extends SceneTree
+## 仮素材（ドット絵と効果音）を作る。本番の素材に差し替えたら不要になる。
+## 実行: GODOT --headless --path . -s tools/generate_placeholders.gd
+
+const RATE: int = 22050
+const DARK: Color = Color("0a0a12")
+const SHADE: Color = Color("2b2440")
+const MID: Color = Color("544a78")
+const CREAM: Color = Color("f4f0e0")
+const RED: Color = Color("e8433f")
+const YELLOW: Color = Color("f2c14e")
+
+
+func _initialize() -> void:
+	_gun()
+	_flash()
+	_target()
+	_enemy()
+	_bullet_and_notice()
+	# 音: 長さ, 開始と終了の周波数, ノイズの割合, 減衰の速さ, 音量
+	_sound("shoot", [[0.26, 320.0, 45.0, 0.6, 14.0, 0.9]])
+	_sound("hit", [[0.04, 900.0, 900.0, 0.0, 20.0, 0.6], [0.07, 1350.0, 1350.0, 0.0, 30.0, 0.6]])
+	_sound("headshot", [[0.03, 2100.0, 2100.0, 0.0, 5.0, 0.6], [0.22, 2800.0, 2800.0, 0.0, 14.0, 0.6]])
+	_sound("down", [[0.07, 660.0, 660.0, 0.0, 8.0, 0.6], [0.07, 880.0, 880.0, 0.0, 8.0, 0.6], [0.16, 1320.0, 1320.0, 0.0, 16.0, 0.6]])
+	_sound("wall", [[0.09, 160.0, 70.0, 0.7, 40.0, 0.5]])
+	_sound("empty", [[0.03, 1800.0, 1400.0, 0.3, 90.0, 0.5]])
+	_sound("reload_start", [[0.05, 500.0, 250.0, 0.4, 50.0, 0.5]])
+	_sound("reload_end", [[0.05, 300.0, 300.0, 0.3, 50.0, 0.5], [0.07, 600.0, 600.0, 0.2, 45.0, 0.6]])
+	_sound("notice", [[0.06, 520.0, 520.0, 0.0, 6.0, 0.5], [0.12, 1040.0, 1040.0, 0.0, 12.0, 0.5]])
+	_sound("enemy_windup", [[0.4, 110.0, 440.0, 0.1, 0.5, 0.5]])
+	_sound("enemy_shoot", [[0.18, 700.0, 120.0, 0.2, 14.0, 0.6]])
+	_sound("player_hurt", [[0.22, 190.0, 60.0, 0.35, 9.0, 0.8]])
+	_sound("death", [[0.14, 330.0, 320.0, 0.0, 4.0, 0.6], [0.14, 262.0, 250.0, 0.0, 4.0, 0.6], [0.4, 196.0, 90.0, 0.05, 5.0, 0.6]])
+	_sound("clear", [[0.1, 523.0, 523.0, 0.0, 5.0, 0.5], [0.1, 659.0, 659.0, 0.0, 5.0, 0.5], [0.1, 784.0, 784.0, 0.0, 5.0, 0.5], [0.4, 1047.0, 1047.0, 0.0, 6.0, 0.5]])
+	_sound("exit_open", [[0.12, 392.0, 392.0, 0.0, 4.0, 0.5], [0.3, 587.0, 587.0, 0.0, 6.0, 0.5]])
+	quit()
+
+
+func _rect(image: Image, x: int, y: int, w: int, h: int, fill: Color, outline: Color = DARK) -> void:
+	image.fill_rect(Rect2i(x, y, w, h), outline)
+	image.fill_rect(Rect2i(x + 1, y + 1, w - 2, h - 2), fill)
+
+
+## 後ろから見た射的銃と、それを握る両手。
+func _gun() -> void:
+	var g: Image = Image.create_empty(64, 60, false, Image.FORMAT_RGBA8)
+	_rect(g, 27, 2, 10, 12, MID)
+	_rect(g, 30, 0, 4, 5, RED)
+	_rect(g, 24, 10, 16, 16, MID)
+	g.fill_rect(Rect2i(25, 11, 3, 14), CREAM)
+	g.fill_rect(Rect2i(36, 11, 3, 14), SHADE)
+	_rect(g, 22, 22, 20, 14, YELLOW)
+	g.fill_rect(Rect2i(23, 33, 18, 2), RED)
+	_rect(g, 24, 18, 5, 6, SHADE)
+	_rect(g, 35, 18, 5, 6, SHADE)
+	_rect(g, 26, 34, 12, 26, SHADE)
+	for side: int in 2:
+		for finger: int in 4:
+			var x: int = 14 + finger if side == 0 else 34 - finger
+			_rect(g, x, 33 + finger * 5, 16, 7, CREAM)
+		_rect(g, 8 if side == 0 else 40, 48, 16, 12, CREAM)
+	g.save_png("res://assets/sprites/placeholder_gun.png")
+
+
+func _flash() -> void:
+	var f: Image = Image.create_empty(32, 32, false, Image.FORMAT_RGBA8)
+	for y: int in 32:
+		for x: int in 32:
+			var p: Vector2 = Vector2(x - 15.5, y - 15.5)
+			var reach: float = 9.0 + 6.0 * cos(p.angle() * 8.0)
+			if p.length() < reach:
+				f.set_pixel(x, y, CREAM if p.length() < reach * 0.6 else YELLOW)
+	f.save_png("res://assets/sprites/placeholder_flash.png")
+
+
+## 左: 通常、右: 被弾。顔の付いた射的の的。
+func _target() -> void:
+	var t: Image = Image.create_empty(64, 40, false, Image.FORMAT_RGBA8)
+	for frame: int in 2:
+		var ox: int = frame * 32
+		_rect(t, ox + 14, 28, 4, 12, MID)
+		_rect(t, ox + 9, 37, 14, 3, MID)
+		for y: int in 32:
+			for x: int in 32:
+				var d: float = Vector2(x - 15.5, y - 15.5).length()
+				if d < 15.5:
+					var ring: Color = CREAM
+					if d >= 14.5:
+						ring = DARK
+					elif d >= 11.0:
+						ring = RED if frame == 0 else YELLOW
+					t.set_pixel(ox + x, y, ring)
+		if frame == 0:
+			t.fill_rect(Rect2i(ox + 10, 11, 3, 5), DARK)
+			t.fill_rect(Rect2i(ox + 19, 11, 3, 5), DARK)
+			t.fill_rect(Rect2i(ox + 12, 20, 8, 2), DARK)
+			t.fill_rect(Rect2i(ox + 11, 19, 1, 2), DARK)
+			t.fill_rect(Rect2i(ox + 20, 19, 1, 2), DARK)
+		else:
+			for i: int in 5:
+				for left: int in [9, 18]:
+					t.set_pixel(ox + left + i, 10 + i, DARK)
+					t.set_pixel(ox + left + i, 14 - i, DARK)
+			_rect(t, ox + 13, 18, 6, 7, RED)
+	t.save_png("res://assets/sprites/placeholder_target.png")
+
+
+func _sound(file: String, notes: Array) -> void:
+	var random: RandomNumberGenerator = RandomNumberGenerator.new()
+	random.seed = 1
+	var data: PackedByteArray = PackedByteArray()
+	for note: Array in notes:
+		var count: int = int(note[0] * RATE)
+		var phase: float = 0.0
+		var noise: float = 0.0
+		for i: int in count:
+			var progress: float = float(i) / count
+			phase += lerpf(note[1], note[2], sqrt(progress)) / RATE
+			if i % 3 == 0:
+				noise = random.randf_range(-1.0, 1.0)
+			var square: float = 1.0 if fmod(phase, 1.0) < 0.5 else -1.0
+			var fade: float = exp(-progress * note[0] * note[4]) * minf(1.0, (count - i) / 60.0)
+			var value: float = lerpf(square, noise, note[3]) * fade * note[5]
+			data.resize(data.size() + 2)
+			data.encode_s16(data.size() - 2, int(clampf(value, -1.0, 1.0) * 32767.0))
+	var stream: AudioStreamWAV = AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = RATE
+	stream.data = data
+	stream.save_to_wav("res://assets/sounds/placeholder_%s.wav" % file)
+
+
+func _disc(image: Image, cx: float, cy: float, rx: float, ry: float, fill: Color) -> void:
+	for y: int in range(int(cy - ry) - 1, int(cy + ry) + 2):
+		for x: int in range(int(cx - rx) - 1, int(cx + rx) + 2):
+			var outer: float = Vector2((x - cx) / rx, (y - cy) / ry).length()
+			var inner: float = Vector2((x - cx) / (rx - 1.2), (y - cy) / (ry - 1.2)).length()
+			if outer <= 1.0:
+				image.set_pixel(x, y, fill if inner <= 1.0 else DARK)
+
+
+## 古びた熊の着ぐるみ。左から、歩き2枚、予備動作、被弾、倒れた姿。
+func _enemy() -> void:
+	var sheet: Image = Image.create_empty(48 * 5, 64, false, Image.FORMAT_RGBA8)
+	for frame: int in 5:
+		var e: Image = Image.create_empty(48, 64, false, Image.FORMAT_RGBA8)
+		var fur: Color = YELLOW if frame == 3 else CREAM
+		if frame == 4:
+			_disc(e, 24, 57, 20, 6, fur)
+			_disc(e, 13, 52, 10, 8, fur)
+			for i: int in 4:
+				e.set_pixel(10 + i, 50 + i, DARK)
+				e.set_pixel(13 - i, 50 + i, DARK)
+			sheet.blit_rect(e, Rect2i(0, 0, 48, 64), Vector2i(frame * 48, 0))
+			continue
+		var lift: int = [0, 3, 0, 0][frame]
+		_disc(e, 18, 57 - lift, 6, 6, fur)
+		_disc(e, 30, 54 + lift, 6, 6, fur)
+		_disc(e, 10, 18 if frame == 2 else 38, 5, 9, fur)
+		_disc(e, 38, 18 if frame == 2 else 38, 5, 9, fur)
+		_disc(e, 24, 42, 13, 14, fur)
+		_disc(e, 24, 44, 7, 8, MID)
+		_disc(e, 13, 7, 6, 6, fur)
+		_disc(e, 35, 7, 6, 6, fur)
+		_disc(e, 24, 17, 15, 13, fur)
+		# 片方の目はボタン、もう片方は取れた跡。
+		var eye: Color = RED if frame == 2 else DARK
+		e.fill_rect(Rect2i(16, 13, 4, 5), eye)
+		for i: int in 4:
+			e.set_pixel(28 + i, 13 + i, eye)
+			e.set_pixel(31 - i, 13 + i, eye)
+		_disc(e, 24, 20, 3, 2.5, SHADE)
+		if frame == 2:
+			_disc(e, 24, 26, 5, 3.5, RED)
+		else:
+			e.fill_rect(Rect2i(19, 25, 11, 1), DARK)
+			for x: int in [20, 23, 26, 29]:
+				e.fill_rect(Rect2i(x, 24, 1, 3), DARK)
+		e.fill_rect(Rect2i(19, 31, 4, 4), RED)
+		e.fill_rect(Rect2i(26, 31, 4, 4), RED)
+		e.fill_rect(Rect2i(23, 32, 3, 2), DARK)
+		sheet.blit_rect(e, Rect2i(0, 0, 48, 64), Vector2i(frame * 48, 0))
+	sheet.save_png("res://assets/sprites/placeholder_enemy.png")
+
+
+func _bullet_and_notice() -> void:
+	var b: Image = Image.create_empty(14, 14, false, Image.FORMAT_RGBA8)
+	_disc(b, 6.5, 6.5, 6.5, 6.5, RED)
+	b.fill_rect(Rect2i(5, 5, 4, 4), CREAM)
+	b.save_png("res://assets/sprites/placeholder_bullet.png")
+	var n: Image = Image.create_empty(8, 16, false, Image.FORMAT_RGBA8)
+	_rect(n, 1, 0, 6, 10, RED)
+	_rect(n, 1, 11, 6, 5, RED)
+	n.save_png("res://assets/sprites/placeholder_notice.png")

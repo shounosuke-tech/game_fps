@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="EnemySettings" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy/enemy_settings.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+max_health = 200
+move_speed = 3.5
+sight_range = 15.0
+notice_time = 0.4
+lose_time = 5.0
+attack_range = 8.0
+windup_time = 0.5
+recover_time = 0.8
+retreat_distance = 3.0
+bullet_speed = 9.0
+bullet_damage = 15

@@ -1,0 +1,735 @@
+extends SceneTree
+## 実際の部屋とプレイヤーを使った移動のテスト。失敗があれば終了コード1を返す。
+
+var _player: Player
+var _failures: int = 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	root.add_child((load("res://scenes/test_room.tscn") as PackedScene).instantiate())
+	_player = (load("res://scenes/player.tscn") as PackedScene).instantiate() as Player
+	root.add_child(_player)
+	for ticks: int in [30, 60, 144]:
+		Engine.physics_ticks_per_second = ticks
+		print("--- 物理更新 %d 回/秒" % ticks)
+		await _test_speed_and_stop()
+		await _test_jump_height()
+		await _test_platform()
+		await _test_ramp()
+		await _test_wall_slide()
+		await _test_stairs()
+		await _test_stairs_varied()
+		await _test_high_step()
+		await _test_crouch()
+		await _test_air_strafe()
+		await _test_slide()
+		await _test_speed_limit()
+	_test_pitch()
+	Engine.physics_ticks_per_second = 60
+	print("--- 射撃")
+	_test_weapon_state()
+	await _test_shooting()
+	print("--- 敵")
+	_test_enemy_brain()
+	await _test_headshot()
+	await _test_enemy()
+	# 音の再生中に終了するとエラーになるため、片付けて音声処理を待つ。
+	_player.queue_free()
+	for child: Node in root.get_children():
+		if child.name == "TestRoom":
+			child.queue_free()
+	await _seconds(0.1)
+	print("--- ステージの流れ")
+	await _test_stage_flow()
+	for i: int in 5:
+		await process_frame
+		OS.delay_msec(50)
+	print("失敗: %d 件" % _failures)
+	quit(1 if _failures > 0 else 0)
+
+
+func _check(label: String, ok: bool, value: Variant) -> void:
+	print("%s %s (%s)" % ["OK  " if ok else "FAIL", label, value])
+	if not ok:
+		_failures += 1
+
+
+func _seconds(duration: float) -> void:
+	for i: int in ceili(duration * Engine.physics_ticks_per_second):
+		await physics_frame
+
+
+func _place(position: Vector3, yaw: float = 0.0) -> void:
+	for action: String in ["move_forward", "move_back", "move_left", "move_right", "jump", "sprint", "crouch"]:
+		Input.action_release(action)
+	_player.global_position = position
+	_player.velocity = Vector3.ZERO
+	_player.yaw = yaw
+	_player.reset_physics_interpolation()
+	await _seconds(0.5)
+
+
+func _speed() -> float:
+	return Vector2(_player.velocity.x, _player.velocity.z).length()
+
+
+func _test_speed_and_stop() -> void:
+	await _place(Vector3(0, 0.05, 6))
+	Input.action_press("move_forward")
+	await _seconds(0.4)
+	_check("歩きの速さが設定どおり", absf(_speed() - _player.settings.walk_speed) < 0.05, _speed())
+	Input.action_press("move_right")
+	await _seconds(0.3)
+	_check("斜めも同じ速さ", absf(_speed() - _player.settings.walk_speed) < 0.05, _speed())
+	Input.action_release("move_right")
+	Input.action_press("sprint")
+	await _seconds(0.3)
+	_check("走りの速さが設定どおり", absf(_speed() - _player.settings.sprint_speed) < 0.05, _speed())
+	Input.action_release("move_forward")
+	await physics_frame
+	var elapsed: float = 0.0
+	while _speed() > 0.01 and elapsed < 1.0:
+		await physics_frame
+		elapsed += 1.0 / Engine.physics_ticks_per_second
+	_check("走りから 0.1 秒以内に停止", elapsed <= 0.101, elapsed)
+
+
+func _test_jump_height() -> void:
+	await _place(Vector3(0, 0.05, 6))
+	var start: float = _player.global_position.y
+	var peak: float = start
+	Input.action_press("jump")
+	for i: int in Engine.physics_ticks_per_second:
+		await physics_frame
+		peak = maxf(peak, _player.global_position.y)
+	_check("ジャンプの高さが設定どおり", absf(peak - start - _player.settings.jump_height) < 0.03, peak - start)
+
+
+func _test_platform() -> void:
+	await _place(Vector3(-5, 0.05, -1.3))
+	Input.action_press("move_forward")
+	Input.action_press("jump")
+	await _seconds(0.75)
+	Input.action_release("move_forward")
+	await _seconds(0.5)
+	var y: float = _player.global_position.y
+	_check("高さ 1 m の台に乗れる", _player.is_on_floor() and absf(y - 1.0) < 0.05, y)
+
+
+func _test_ramp() -> void:
+	await _place(Vector3(5.5, 1.0, -1))
+	var before: Vector3 = _player.global_position
+	await _seconds(2.0)
+	var moved: float = before.distance_to(_player.global_position)
+	_check("坂で滑らない", before.y > 0.5 and moved < 0.01, moved)
+	await _place(Vector3(5.5, 0.05, 2.5))
+	Input.action_press("move_forward")
+	await _seconds(6.0 / _player.settings.walk_speed)
+	_check("坂を歩いて上れる", _player.global_position.y > 1.45, _player.global_position.y)
+
+
+func _test_wall_slide() -> void:
+	await _place(Vector3(7.3, 0.05, 6.5), -PI / 4.0)
+	var start_z: float = _player.global_position.z
+	Input.action_press("move_forward")
+	await _seconds(4.0 / _player.settings.walk_speed)
+	var moved: float = start_z - _player.global_position.z
+	_check("壁沿いに進む", moved > 1.5 and _player.global_position.x < 7.7, moved)
+	Input.action_release("move_forward")
+
+
+func _test_pitch() -> void:
+	_player.look(Vector2(0, -100000))
+	_check("真上を越えない", _player.pitch < PI / 2.0 and _player.pitch > 1.5, _player.pitch)
+	_player.look(Vector2(0, 200000))
+	_check("真下を越えない", _player.pitch > -PI / 2.0 and _player.pitch < -1.5, _player.pitch)
+
+
+## 高さ 0.3 m の階段を、止まらず、浮かずに上り下りできるか。
+func _test_stairs() -> void:
+	for sprint: bool in [false, true]:
+		var label: String = "走り" if sprint else "歩き"
+		await _place(Vector3(-6, 0.05, 1.0), PI)
+		if sprint:
+			Input.action_press("sprint")
+		Input.action_press("move_forward")
+		var limit: int = 3 * Engine.physics_ticks_per_second
+		var slowest: float = INF
+		var airborne: int = 0
+		var ticks: int = 0
+		await _seconds(0.15)
+		while _player.global_position.z < 5.0 and ticks < limit:
+			await physics_frame
+			ticks += 1
+			slowest = minf(slowest, _speed())
+			airborne += 0 if _player.is_on_floor() else 1
+		var y: float = _player.global_position.y
+		_check("%sで階段を上れる" % label, absf(y - 0.9) < 0.02, y)
+		_check("%sで上る途中に減速しない" % label, slowest > _player.settings.walk_speed * 0.95, slowest)
+		await _place(Vector3(-6, 0.95, 5.0), 0.0)
+		if sprint:
+			Input.action_press("sprint")
+		Input.action_press("move_forward")
+		ticks = 0
+		while _player.global_position.z > 1.3 and ticks < limit:
+			await physics_frame
+			ticks += 1
+			airborne += 0 if _player.is_on_floor() else 1
+		y = _player.global_position.y
+		_check("%sで階段を下りられる" % label, absf(y) < 0.02, y)
+		_check("%sの上り下りで浮かない" % label, airborne == 0, airborne)
+
+
+func _test_high_step() -> void:
+	await _place(Vector3(-5, 0.05, -1.3))
+	Input.action_press("move_forward")
+	await _seconds(1.0)
+	_check("1 m の台は歩いて上れない", _player.global_position.y < 0.05, _player.global_position.y)
+
+
+func _test_crouch() -> void:
+	await _place(Vector3(5.5, 0.05, 2.8), PI)
+	Input.action_press("move_forward")
+	await _seconds(1.0)
+	_check("立ったままトンネルに入れない", _player.global_position.z < 3.2, _player.global_position.z)
+	Input.action_press("crouch")
+	Input.action_press("sprint")
+	await _seconds(0.8)
+	_check("しゃがみの速さが設定どおり", absf(_speed() - _player.settings.crouch_speed) < 0.05, _speed())
+	Input.action_release("crouch")
+	Input.action_release("sprint")
+	await _seconds(0.3)
+	_check("トンネル内では立ち上がらない", _player.is_crouching and _player.is_on_floor(), _player.global_position)
+	await _seconds(2.5)
+	_check("抜けると立ち上がる", not _player.is_crouching and _player.global_position.z > 6.8, _player.global_position)
+	var camera: Camera3D = _player.get_node("Camera") as Camera3D
+	await process_frame
+	var eye: float = camera.global_position.y - _player.global_position.y
+	_check("目の高さが 1.6 m に戻る", absf(eye - 1.6) < 0.02, eye)
+
+
+## 開始位置と角度を少しずつ変え、段の角で引っかかる条件がないかを調べる。
+func _test_stairs_varied() -> void:
+	var failed: int = 0
+	for i: int in 24:
+		var angle: float = deg_to_rad(-20.0 + 40.0 * i / 23.0)
+		await _place(Vector3(-6, 0.05, 1.2 + 0.007 * i), PI + angle)
+		if i % 2 == 1:
+			Input.action_press("sprint")
+		Input.action_press("move_forward")
+		var ticks: int = 0
+		while _player.global_position.z < 5.0 and ticks < 3 * Engine.physics_ticks_per_second:
+			await physics_frame
+			ticks += 1
+			var started: bool = ticks > 0.15 * Engine.physics_ticks_per_second
+			if started and (not _player.is_on_floor() or _speed() < _player.settings.walk_speed * 0.95):
+				failed += 1
+				break
+		if absf(_player.global_position.y - 0.9) > 0.02:
+			failed += 1
+		_player.yaw = angle
+		ticks = 0
+		while _player.global_position.z > 1.3 and ticks < 3 * Engine.physics_ticks_per_second:
+			await physics_frame
+			ticks += 1
+			if not _player.is_on_floor():
+				failed += 1
+				break
+		if absf(_player.global_position.y) > 0.02:
+			failed += 1
+	_check("位置と角度を変えても階段を上り下りできる", failed == 0, failed)
+
+
+## 残弾、連射間隔、リロードの規則を、時間を手で進めて調べる。
+func _test_weapon_state() -> void:
+	var gun: WeaponSettings = WeaponSettings.new()
+	var state: WeaponState = WeaponState.new(gun)
+	var step: float = 1.0 / 60.0
+	_check("満タンではリロードしない", not state.start_reload(), state.ammo)
+	var fired: int = 0
+	for i: int in 60:
+		state.request_fire()
+		fired += 1 if state.advance(step) == WeaponState.FireResult.FIRED else 0
+	_check("連打しても毎秒4発まで", fired == 4, fired)
+	state = WeaponState.new(gun)
+	state.request_fire()
+	fired = 0
+	for i: int in 60:
+		if i == 10:
+			state.request_fire()
+		fired += 1 if state.advance(step) == WeaponState.FireResult.FIRED else 0
+	_check("少し早いクリックも発射される", fired == 2, fired)
+	state.ammo = 0
+	state.request_fire()
+	_check("残弾0では空撃ちになる", state.advance(step) == WeaponState.FireResult.EMPTY, state.ammo)
+	_check("リロードを始められる", state.start_reload(), state.reload_left)
+	var elapsed: float = 0.0
+	fired = 0
+	while state.is_reloading() and elapsed < 5.0:
+		if elapsed < 1.0:
+			state.request_fire()
+		fired += 1 if state.advance(step) == WeaponState.FireResult.FIRED else 0
+		elapsed += step
+	_check("リロード中は撃てない", fired == 0, fired)
+	_check("リロードは 1.4 秒で満タン", absf(elapsed - 1.4) < 0.02 and state.ammo == 8, elapsed)
+
+
+func _click() -> void:
+	for pressed: bool in [true, false]:
+		var event: InputEventMouseButton = InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = pressed
+		Input.parse_input_event(event)
+
+
+func _test_shooting() -> void:
+	await _place(Vector3(0, 0.05, 2))
+	var weapon: Weapon = _player.get_node("Camera/Weapon") as Weapon
+	var camera: Camera3D = _player.get_node("Camera") as Camera3D
+	var target: Target = root.find_child("Target1", true, false) as Target
+	_player.pitch = atan2(0.96 - 1.6, 6.0)
+	await _seconds(0.1)
+	var pitch_before: float = camera.global_rotation.x
+	var highest: float = pitch_before
+	_click()
+	for i: int in 6:
+		await physics_frame
+		await process_frame
+		highest = maxf(highest, camera.global_rotation.x)
+	_check("1クリックで1発、的に当たる", weapon.state.ammo == 7 and target.health == 66, target.health)
+	_check("反動で視点が跳ね上がる", highest > pitch_before + deg_to_rad(1.0), rad_to_deg(highest - pitch_before))
+	await _seconds(0.6)
+	var left: float = rad_to_deg(camera.global_rotation.x - pitch_before)
+	_check("視点が元に戻る", absf(left) < 0.05, left)
+	for i: int in 2:
+		_click()
+		await _seconds(0.5)
+	_check("3発で倒れる", target.health == 0 and weapon.state.ammo == 5, target.health)
+	_click()
+	await _seconds(0.2)
+	_check("倒れた的には当たらない", target.health == 0 and weapon.state.ammo == 4, weapon.state.ammo)
+	await _seconds(2.0)
+	_check("的が起き上がる", target.health == 100, target.health)
+	_player.yaw = 0.15
+	await _seconds(0.1)
+	_click()
+	await _seconds(0.2)
+	_check("照準を外すと当たらない", target.health == 100 and weapon.state.ammo == 3, target.health)
+	weapon.state.ammo = 1
+	_click()
+	await _seconds(0.5)
+	_check("最後の1発を撃っただけではリロードしない", weapon.state.ammo == 0 and not weapon.state.is_reloading(), weapon.state.ammo)
+	_click()
+	await _seconds(0.1)
+	_check("残弾0で撃つとリロードが始まる", weapon.state.is_reloading(), weapon.state.reload_left)
+	await _seconds(weapon.settings.reload_time)
+	_check("リロード後は満タンで、勝手に撃たない", weapon.state.ammo == weapon.settings.magazine_size, weapon.state.ammo)
+
+
+func _sprint_forward(position: Vector3) -> void:
+	await _place(position)
+	Input.action_press("sprint")
+	Input.action_press("move_forward")
+	await _seconds(0.3)
+
+
+func _heading() -> float:
+	return rad_to_deg(atan2(_player.velocity.x, -_player.velocity.z))
+
+
+func _test_air_strafe() -> void:
+	var run: float = _player.settings.sprint_speed
+	await _sprint_forward(Vector3(0, 0.05, 6))
+	Input.action_press("jump")
+	await _seconds(0.1)
+	Input.action_release("move_forward")
+	await _seconds(0.3)
+	_check("空中でキーを離しても勢いが残る", not _player.is_on_floor() and absf(_speed() - run) < 0.05, _speed())
+
+	# 右キーを押しながら、視点を 0.5 秒で右へ 90 度回す。
+	await _sprint_forward(Vector3(-3, 0.05, 6))
+	Input.action_press("jump")
+	await _seconds(0.05)
+	Input.action_release("move_forward")
+	Input.action_press("move_right")
+	var ticks: int = ceili(0.5 * Engine.physics_ticks_per_second)
+	for i: int in ticks:
+		_player.yaw -= PI / 2.0 / ticks
+		await physics_frame
+	_check("視点と横キーで 60 度以上曲がれる", not _player.is_on_floor() and _heading() > 60.0, _heading())
+	_check("曲がっても速さが落ちず、増えもしない", _speed() > run * 0.9 and _speed() < run + 0.05, _speed())
+
+
+func _test_slide() -> void:
+	var config: PlayerSettings = _player.settings
+	await _place(Vector3(0, 0.05, 6))
+	Input.action_press("move_forward")
+	await _seconds(0.3)
+	Input.action_press("crouch")
+	await _seconds(0.1)
+	_check("歩きからは滑らない", not _player.is_sliding and _player.is_crouching, _speed())
+
+	await _sprint_forward(Vector3(0, 0.05, 6))
+	await _seconds(config.slide_boost_cooldown)
+	await _sprint_forward(Vector3(0, 0.05, 6))
+	var start: Vector3 = _player.global_position
+	Input.action_press("crouch")
+	var fastest: float = 0.0
+	var ticks: int = 0
+	await physics_frame
+	await physics_frame
+	var started: bool = _player.is_sliding
+	while _player.is_sliding and ticks < 4 * Engine.physics_ticks_per_second:
+		fastest = maxf(fastest, _speed())
+		await physics_frame
+		ticks += 1
+	var distance: float = start.distance_to(_player.global_position)
+	_check("走りからしゃがむと加速して滑る", started and fastest > config.slide_speed - 0.4, fastest)
+	_check("滑る距離は 4〜5.5 m", distance > 4.0 and distance < 5.5, distance)
+	await _seconds(0.2)
+	_check("滑り終わるとしゃがみ歩きになる", absf(_speed() - config.crouch_speed) < 0.05, _speed())
+
+	await _place(Vector3(0, 0.05, 6))
+	await _seconds(config.slide_boost_cooldown)
+	await _sprint_forward(Vector3(0, 0.05, 6))
+	Input.action_press("crouch")
+	await _seconds(0.15)
+	var before: float = _speed()
+	Input.action_press("jump")
+	await _seconds(0.3)
+	_check("スライドジャンプで勢いが残る", not _player.is_on_floor() and before > 5.5 and _speed() > before - 0.25, _speed())
+	await _seconds(0.45)
+	_check("しゃがんだまま着地すると滑り続ける", _player.is_sliding, _speed())
+
+
+## 走る → 滑る → 連続で跳びながら曲がる、を繰り返しても、際限なく加速しないか。
+func _test_speed_limit() -> void:
+	var fastest: float = 0.0
+	var boosts: int = 0
+	var jumps: int = 0
+	await _place(Vector3(0, 0.05, 4))
+	await _seconds(_player.settings.slide_boost_cooldown)
+	for round_index: int in 4:
+		await _sprint_forward(Vector3(0, 0.05, 6))
+		Input.action_press("crouch")
+		await _seconds(0.1)
+		boosts += 1 if _speed() > 6.0 else 0
+		# しゃがみを押したまま、着地のたびに跳び、左右に曲がり続ける。
+		for i: int in 2 * Engine.physics_ticks_per_second:
+			var side: float = 1.0 if i < Engine.physics_ticks_per_second else -1.0
+			_player.yaw -= side * 0.8 / Engine.physics_ticks_per_second
+			# 押した入力は次の更新で反映されるため、空中に出てから離す。
+			var was_on_floor: bool = _player.is_on_floor()
+			if was_on_floor:
+				Input.action_press("jump")
+			else:
+				Input.action_release("jump")
+			await physics_frame
+			jumps += 1 if was_on_floor and not _player.is_on_floor() else 0
+			fastest = maxf(fastest, _speed())
+	_check("加速と連続ジャンプを実際に行った", boosts == 4 and jumps >= 8 and jumps <= 16, [boosts, jumps])
+	_check("繰り返しても上限を超えない", fastest < _player.settings.slide_speed + 0.05, fastest)
+
+
+func _test_enemy_brain() -> void:
+	var config: EnemySettings = EnemySettings.new()
+	var brain: EnemyBrain = EnemyBrain.new(config)
+	brain.advance(0.1, false, 5.0)
+	brain.advance(0.1, true, 15.5)
+	_check("見えない、または遠いと気付かない", brain.state == EnemyBrain.State.IDLE, brain.state)
+	_check("見えると気付く", brain.advance(0.1, true, 14.5) == EnemyBrain.Event.NOTICED, brain.state)
+	brain.advance(0.5, true, 14.0)
+	brain.advance(0.1, true, 9.0)
+	_check("射程外では追う", brain.state == EnemyBrain.State.CHASE, brain.state)
+	brain.advance(0.1, true, 7.5, false)
+	_check("弾が通らなければ撃たずに追う", brain.state == EnemyBrain.State.CHASE, brain.state)
+	_check("射程内で予備動作", brain.advance(0.1, true, 7.5) == EnemyBrain.Event.WINDUP_STARTED, brain.state)
+	_check("予備動作中は撃たない", brain.advance(0.4, true, 7.5) == EnemyBrain.Event.NONE, brain.state)
+	_check("予備動作の後に撃つ", brain.advance(0.11, true, 7.5) == EnemyBrain.Event.FIRED, brain.state)
+	brain.advance(0.9, false, 7.5)
+	brain.advance(4.0, false, 7.5)
+	_check("5秒たつまでは諦めない", brain.state == EnemyBrain.State.CHASE, brain.state)
+	_check("5秒見えないと諦める", brain.advance(0.2, false, 7.5) == EnemyBrain.Event.LOST, brain.state)
+	_check("待機中に撃たれると気付く", brain.alert() and brain.state == EnemyBrain.State.NOTICE, brain.state)
+
+
+func _spawn_enemy(position: Vector3) -> Enemy:
+	var enemy: Enemy = (load("res://scenes/enemy.tscn") as PackedScene).instantiate() as Enemy
+	enemy.position = position
+	root.add_child(enemy)
+	return enemy
+
+
+func _clear_enemy(enemy: Enemy) -> void:
+	enemy.queue_free()
+	for bullet: Node in root.find_children("*", "EnemyBullet", true, false):
+		bullet.queue_free()
+	_player.health = _player.settings.max_health
+	await _seconds(0.1)
+
+
+func _test_enemy() -> void:
+	# 壁で見えない位置。
+	await _place(Vector3(-6, 0.05, -6.8))
+	var enemy: Enemy = _spawn_enemy(Vector3(3, 0.05, -24))
+	await _seconds(1.0)
+	_check("壁越しには気付かない", enemy.brain.state == EnemyBrain.State.IDLE, enemy.brain.state)
+	enemy.take_damage(1)
+	var closest: float = INF
+	for i: int in 12 * 60:
+		await physics_frame
+		closest = minf(closest, enemy.global_position.distance_to(_player.global_position))
+		if enemy.brain.state == EnemyBrain.State.IDLE or _player.health < 100:
+			break
+	_check("撃たれると、通路を抜けて追ってくる", enemy.global_position.z > -20.0, [enemy.global_position, closest])
+	await _clear_enemy(enemy)
+
+	# 立ち止まっていると当たる。
+	await _place(Vector3(0, 0.05, 6))
+	enemy = _spawn_enemy(Vector3(0, 0.05, -1))
+	await _seconds(2.2)
+	_check("立ち止まっていると当たる", _player.health == 85, _player.health)
+	await _clear_enemy(enemy)
+
+	# 弾が出てから横へ歩くと避けられる。
+	await _place(Vector3(0, 0.05, 6))
+	enemy = _spawn_enemy(Vector3(0, 0.05, -1))
+	while enemy.brain.state != EnemyBrain.State.RECOVER:
+		await physics_frame
+	await _seconds(0.2)
+	Input.action_press("move_right")
+	await _seconds(1.0)
+	_check("撃たれて0.2秒後に横へ歩けば避けられる", _player.health == 100, _player.health)
+	await _clear_enemy(enemy)
+
+	await _test_enemy_cover()
+
+	# 弾は壁で止まる。
+	await _place(Vector3(0, 0.05, 6))
+	var bullet: EnemyBullet = (load("res://scenes/enemy_bullet.tscn") as PackedScene).instantiate() as EnemyBullet
+	root.add_child(bullet)
+	bullet.launch(Vector3(5, 1, 0), Vector3(50, 0, 0), 15)
+	await _seconds(0.3)
+	_check("速い弾も壁で止まる", not is_instance_valid(bullet), is_instance_valid(bullet))
+
+	# 坂の上まで追ってくる。
+	await _place(Vector3(7, 1.55, -7))
+	enemy = _spawn_enemy(Vector3(5.5, 0.05, 2.5))
+	var original: EnemySettings = enemy.settings
+	enemy.settings = original.duplicate() as EnemySettings
+	enemy.settings.attack_range = 1.0
+	enemy.brain = EnemyBrain.new(enemy.settings)
+	await _seconds(4.0)
+	_check("坂を上って追ってくる", enemy.global_position.y > 1.4, enemy.global_position)
+	await _clear_enemy(enemy)
+
+	# 6発で倒れる。
+	enemy = _spawn_enemy(Vector3(-3, 0.05, 5))
+	await _seconds(0.1)
+	var deaths: Array[int] = [0]
+	enemy.died.connect(func() -> void: deaths[0] += 1)
+	var shots: int = 0
+	while enemy.health > 0:
+		enemy.take_damage(34)
+		shots += 1
+	enemy.take_damage(34)
+	_check("6発で1度だけ倒れる", shots == 6 and deaths[0] == 1, [shots, deaths[0]])
+	await _seconds(1.5)
+	_check("倒れた敵は消える", not is_instance_valid(enemy), is_instance_valid(enemy))
+
+	deaths[0] = 0
+	_player.died.connect(func() -> void: deaths[0] += 1)
+	for i: int in 8:
+		_player.take_damage(15)
+	_check("体力0で1度だけ死亡になる", _player.health == 0 and deaths[0] == 1, deaths[0])
+
+
+## 高さ 1 m の台を挟んで向かい合う。
+func _test_enemy_cover() -> void:
+	await _place(Vector3(-5, 0.05, -1.9))
+	var enemy: Enemy = _spawn_enemy(Vector3(-5, 0.05, -6.4))
+	while enemy.brain.state != EnemyBrain.State.RECOVER:
+		await physics_frame
+	var position_at_shot: Vector3 = enemy.global_position
+	await _seconds(0.75)
+	_check("台越しでも、出ている上半身に当てる", _player.health == 85 and position_at_shot.z < -5.5, [_player.health, position_at_shot])
+	await _clear_enemy(enemy)
+
+	# 台の陰でしゃがむ。撃つときは必ず弾道が通っていること。
+	await _place(Vector3(-5, 0.05, -1.9))
+	Input.action_press("crouch")
+	await _seconds(0.3)
+	enemy = _spawn_enemy(Vector3(-5, 0.05, -6.4))
+	await physics_frame
+	enemy.brain.alert()
+	var first_shot: Vector3 = Vector3.ZERO
+	for i: int in 10 * 60:
+		await physics_frame
+		if first_shot == Vector3.ZERO and enemy.brain.state == EnemyBrain.State.RECOVER:
+			first_shot = enemy.global_position
+		if _player.health < 100:
+			break
+	_check("陰でしゃがむと、回り込んで当てる", _player.health == 85, [_player.health, first_shot])
+	await _clear_enemy(enemy)
+
+	# 予備動作の間に台の陰でしゃがむと、弾は台に当たる。
+	await _place(Vector3(-5, 0.05, -1.9))
+	enemy = _spawn_enemy(Vector3(-5, 0.05, -6.4))
+	while enemy.brain.state != EnemyBrain.State.WINDUP:
+		await physics_frame
+	Input.action_press("crouch")
+	while enemy.brain.state != EnemyBrain.State.RECOVER:
+		await physics_frame
+	await _seconds(0.7)
+	_check("予備動作の間に隠れると当たらない", _player.health == 100, _player.health)
+	Input.action_release("crouch")
+	await _clear_enemy(enemy)
+
+
+## 敵を止めて、高さを変えて撃つ。
+func _test_headshot() -> void:
+	var weapon: Weapon = _player.get_node("Camera/Weapon") as Weapon
+	var body_damage: int = weapon.settings.damage
+	var head_damage: int = roundi(body_damage * weapon.settings.weak_point_multiplier)
+	var weak_hits: Array[int] = [0]
+	weapon.shot_landed.connect(func(_damaged: bool, _downed: bool, weak: bool) -> void: weak_hits[0] += 1 if weak else 0)
+	for distance: float in [2.0, 6.0]:
+		await _place(Vector3(0, 0.05, 6))
+		var enemy: Enemy = _spawn_enemy(Vector3(0, 0, 6.0 - distance))
+		enemy.set_physics_process(false)
+		# [狙う高さ, 期待するダメージ]
+		for expected: Array in [[1.7, head_damage], [1.41, head_damage], [0.8, body_damage], [0.3, body_damage], [2.1, 0]]:
+			weapon.state.ammo = weapon.settings.magazine_size
+			enemy.health = enemy.settings.max_health
+			_player.pitch = atan2(float(expected[0]) - 1.6, distance)
+			await _seconds(0.6)
+			_click()
+			await _seconds(0.2)
+			var dealt: int = enemy.settings.max_health - enemy.health
+			_check("距離 %d m、高さ %.1f m を撃つ" % [distance, expected[0]], dealt == expected[1], dealt)
+		await _clear_enemy(enemy)
+	_check("弱点の命中だけを知らせる", weak_hits[0] == 4, weak_hits[0])
+
+	await _place(Vector3(0, 0.05, 6))
+	var target: Enemy = _spawn_enemy(Vector3(0, 0, 2))
+	target.set_physics_process(false)
+	weapon.state.ammo = weapon.settings.magazine_size
+	_player.pitch = atan2(1.41 - 1.6, 4.0)
+	await _seconds(0.6)
+	var shots: int = 0
+	while target.health > 0 and shots < 8:
+		_click()
+		shots += 1
+		await _seconds(0.6)
+	_check("頭だけなら4発で倒れる", shots == 4, shots)
+	_player.pitch = 0.0
+	await _seconds(1.5)
+
+
+func _stage_player() -> Player:
+	return current_scene.get_node("World/Player") as Player
+
+
+## 再開して新しいシーンになるまでの時間を返す。
+func _wait_restart(old_id: int, limit: float) -> float:
+	var ticks: int = 0
+	while ticks < limit * Engine.physics_ticks_per_second:
+		await physics_frame
+		ticks += 1
+		if current_scene and current_scene.get_instance_id() != old_id:
+			break
+	return float(ticks) / Engine.physics_ticks_per_second
+
+
+func _test_stage_flow() -> void:
+	for action: StringName in InputMap.get_actions():
+		Input.action_release(action)
+	change_scene_to_file("res://scenes/main.tscn")
+	await _seconds(0.5)
+	var weapon: Weapon = _stage_player().get_node("Camera/Weapon") as Weapon
+	var result: ResultScreen = current_scene.get_node("ResultScreen") as ResultScreen
+	_check("開始時は結果画面が出ていない", not result.visible and not paused, current_scene.get("phase"))
+
+	# 死亡 → 何もしない
+	_click()
+	await _seconds(0.1)
+	(current_scene.get_node("World/Enemy") as Enemy).take_damage(34)
+	var old_id: int = current_scene.get_instance_id()
+	_stage_player().take_damage(1000)
+	Input.action_press("move_forward")
+	_click()
+	await _seconds(0.4)
+	var camera: Camera3D = _stage_player().get_node("Camera") as Camera3D
+	_check("倒れると視点が下がって傾く", camera.global_position.y < 0.5 and absf(camera.global_rotation.z) > 0.5, camera.global_position.y)
+	_check("倒れると動けず、撃てない", _stage_player().velocity.length() < 0.5 and weapon.state.ammo == 7, weapon.state.ammo)
+	_check("死亡の表示が出る", result.visible and (result.get_node("Title") as Label).text not in ["", "RESULT_DEATH"], (result.get_node("Title") as Label).text)
+	Input.action_release("move_forward")
+	var waited: float = 0.4 + await _wait_restart(old_id, 3.0)
+	_check("2秒以内に自動で再開する", waited < 2.0, waited)
+	await _seconds(0.2)
+	weapon = _stage_player().get_node("Camera/Weapon") as Weapon
+	var enemy: Enemy = current_scene.get_node("World/Enemy") as Enemy
+	_check("体力、残弾、敵、時間が元に戻る", _stage_player().health == 100 and weapon.state.ammo == 8 and enemy.health == enemy.settings.max_health and float(current_scene.get("play_time")) < 0.5, current_scene.get("play_time"))
+
+	# 死亡 → クリック
+	old_id = current_scene.get_instance_id()
+	_stage_player().take_damage(1000)
+	await _seconds(0.6)
+	_click()
+	waited = 0.6 + await _wait_restart(old_id, 3.0)
+	_check("クリックですぐ再開する", waited < 1.0, waited)
+	await _seconds(0.3)
+	weapon = _stage_player().get_node("Camera/Weapon") as Weapon
+	_check("再開のクリックで弾が出ない", weapon.state.ammo == 8, weapon.state.ammo)
+
+	# 敵を倒さずに出口へ走る。敵は実際に攻撃してくる。
+	Input.action_press("sprint")
+	Input.action_press("move_forward")
+	var ticks: int = 0
+	result = current_scene.get_node("ResultScreen") as ResultScreen
+	var hint: CanvasLayer = current_scene.get_node("HintLayer") as CanvasLayer
+	while not hint.visible and ticks < 15 * 60:
+		await physics_frame
+		ticks += 1
+	var exit: StageExit = current_scene.get_node("World/StageExit") as StageExit
+	_check("敵が残っていると出口は閉じていて、案内が出る", hint.visible and not result.visible and not exit.is_open, _stage_player().global_position)
+	(current_scene.get_node("World/Enemy") as Enemy).take_damage(1000)
+	await _seconds(0.1)
+	_check("敵を全員倒すと出口が開く", exit.is_open, exit.is_open)
+	Input.action_release("sprint")
+	Input.action_release("move_forward")
+	var cleared_time: float = current_scene.get("play_time")
+	_check("開いた出口の前にいればクリアになる", paused and _stage_player().health > 0, [(result.get_node("Title") as Label).text, (result.get_node("Detail") as Label).text, _stage_player().health])
+	await _seconds(1.0)
+	_check("クリア後は時間が進まない", is_equal_approx(current_scene.get("play_time"), cleared_time), cleared_time)
+	old_id = current_scene.get_instance_id()
+	_click()
+	await _wait_restart(old_id, 2.0)
+	await _seconds(0.3)
+	weapon = _stage_player().get_node("Camera/Weapon") as Weapon
+	_check("クリックでもう一度遊べる", current_scene.get_instance_id() != old_id and not paused and weapon.state.ammo == 8, paused)
+
+	# 倒した敵は戻らない
+	(current_scene.get_node("World/Enemy") as Enemy).take_damage(1000)
+	await _seconds(6.0)
+	_check("倒した敵は再出現しない", root.find_children("*", "Enemy", true, false).is_empty(), root.find_children("*", "Enemy", true, false).size())
+	result = current_scene.get_node("ResultScreen") as ResultScreen
+	_check("離れた場所で倒しただけではクリアにならない", not result.visible, result.visible)
+	Input.action_press("sprint")
+	Input.action_press("move_forward")
+	await _seconds(8.0)
+	Input.action_release("sprint")
+	Input.action_release("move_forward")
+	_check("倒した後に出口まで走るとクリアになる", result.visible and paused, result.visible)
+	paused = false
+	_check("時間の表示", ResultScreen.format_time(75.46) == "1:15.4", ResultScreen.format_time(75.46))
+	for locale: String in ["ja", "en"]:
+		TranslationServer.set_locale(locale)
+		for key: String in ["RESULT_DEATH", "RESULT_CLEAR", "RESULT_TIME", "HINT_RETRY", "HINT_AGAIN", "HINT_EXIT_CLOSED"]:
+			if tr(key) == key:
+				_check("翻訳がある", false, [locale, key])
+	current_scene.queue_free()

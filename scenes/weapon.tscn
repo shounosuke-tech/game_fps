@@ -1,0 +1,79 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon/weapon.gd" id="1"]
+[ext_resource type="Resource" path="res://config/gun_settings.tres" id="2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/placeholder_gun.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/sprites/placeholder_flash.png" id="4"]
+[ext_resource type="AudioStream" path="res://assets/sounds/placeholder_shoot.wav" id="s_shoot"]
+[ext_resource type="AudioStream" path="res://assets/sounds/placeholder_hit.wav" id="s_hit"]
+[ext_resource type="AudioStream" path="res://assets/sounds/placeholder_headshot.wav" id="s_headshot"]
+[ext_resource type="AudioStream" path="res://assets/sounds/placeholder_down.wav" id="s_down"]
+[ext_resource type="AudioStream" path="res://assets/sounds/placeholder_wall.wav" id="s_wall"]
+[ext_resource type="AudioStream" path="res://assets/sounds/placeholder_empty.wav" id="s_empty"]
+[ext_resource type="AudioStream" path="res://assets/sounds/placeholder_reload_start.wav" id="s_reload_start"]
+[ext_resource type="AudioStream" path="res://assets/sounds/placeholder_reload_end.wav" id="s_reload_end"]
+
+[node name="Weapon" type="Node3D"]
+script = ExtResource("1")
+settings = ExtResource("2")
+
+[node name="MuzzleLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, -0.8)
+visible = false
+light_color = Color(0.949, 0.757, 0.306, 1)
+light_energy = 3.0
+light_specular = 0.0
+omni_range = 9.0
+
+[node name="View" type="CanvasLayer" parent="."]
+
+[node name="Gun" type="Node2D" parent="View"]
+position = Vector2(160, 156)
+
+[node name="Flash" type="Sprite2D" parent="View/Gun"]
+visible = false
+position = Vector2(0, -32)
+texture = ExtResource("4")
+
+[node name="Sprite" type="Sprite2D" parent="View/Gun"]
+texture = ExtResource("3")
+
+[node name="ShootSound" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("s_shoot")
+volume_db = 0.0
+max_polyphony = 3
+
+[node name="HitSound" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("s_hit")
+volume_db = -4.0
+max_polyphony = 3
+
+[node name="DownSound" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("s_down")
+volume_db = -4.0
+max_polyphony = 3
+
+[node name="WallSound" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("s_wall")
+volume_db = -6.0
+max_polyphony = 3
+
+[node name="EmptySound" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("s_empty")
+volume_db = -4.0
+max_polyphony = 3
+
+[node name="ReloadStartSound" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("s_reload_start")
+volume_db = -4.0
+max_polyphony = 3
+
+[node name="ReloadEndSound" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("s_reload_end")
+volume_db = -4.0
+max_polyphony = 3
+
+[node name="HeadshotSound" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("s_headshot")
+volume_db = -2.0
+max_polyphony = 3
