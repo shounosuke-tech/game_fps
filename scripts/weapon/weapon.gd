@@ -16,6 +16,8 @@ const WALL_COLOR: Color = Color("f4f0e0")
 @export var settings: WeaponSettings
 
 var state: WeaponState
+## 銃を持っているか。持っていない間は撃てない。
+var equipped: bool = true
 
 var _kick: float = 0.0
 var _flash_left: float = 0.0
@@ -41,7 +43,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _player.health <= 0:
+	if not _can_use():
 		return
 	if event.is_action_pressed("shoot"):
 		state.request_fire()
@@ -50,7 +52,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _player.health <= 0:
+	if not _can_use():
 		return
 	match state.advance(delta):
 		WeaponState.FireResult.FIRED:
@@ -61,7 +63,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	_gun.visible = _player.health > 0
+	_gun.visible = _can_use()
 	_kick *= exp(-delta / KICK_RECOVERY_TIME)
 	_flash_left = maxf(_flash_left - delta, 0.0)
 	_flash.visible = _flash_left > 0.0
@@ -69,6 +71,15 @@ func _process(delta: float) -> void:
 	# リロード中は銃を画面の下へ下げ、終わりに戻す。
 	var drop: float = minf(sin(state.reload_progress() * PI) * 2.0, 1.0) * RELOAD_DROP
 	_gun.position = (_gun_rest + Vector2(0.0, _kick + drop)).round()
+
+
+func equip() -> void:
+	equipped = true
+	_reload_end_sound.play()
+
+
+func _can_use() -> bool:
+	return equipped and _player.health > 0
 
 
 func reload() -> void:

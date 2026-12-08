@@ -1,0 +1,48 @@
+class_name StageDoor
+extends StaticBody3D
+## 指定した敵や的をすべて倒すと開く扉。
+
+signal opened
+
+const RISE_TIME: float = 0.6
+const RISE_HEIGHT: float = 3.0
+
+## 倒す必要がある相手。died シグナルを持つノードを指定する。
+@export var required: Array[Node] = []
+@export var hint_key: String = "HINT_DOOR_ENEMIES"
+@export var open_material: Material
+
+var is_open: bool = false
+
+var _remaining: Dictionary[Node, bool] = {}
+
+@onready var _panel: MeshInstance3D = $Panel
+@onready var _lamp: MeshInstance3D = $Lamp
+@onready var _collision: CollisionShape3D = $Collision
+@onready var _hint: HintZone = $HintZone
+@onready var _sound: AudioStreamPlayer3D = $OpenSound
+
+
+func _ready() -> void:
+	_hint.key = hint_key
+	for node: Node in required:
+		_remaining[node] = true
+		node.connect("died", _on_required_died.bind(node))
+
+
+func _on_required_died(node: Node) -> void:
+	_remaining.erase(node)
+	if _remaining.is_empty() and not is_open:
+		_open()
+
+
+func _open() -> void:
+	is_open = true
+	_collision.set_deferred("disabled", true)
+	_hint.set_deferred("monitoring", false)
+	_lamp.material_override = open_material
+	_sound.play()
+	var tween: Tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	tween.tween_property(_panel, "position:y", _panel.position.y + RISE_HEIGHT, RISE_TIME)
+	tween.tween_callback(_panel.hide)
+	opened.emit()

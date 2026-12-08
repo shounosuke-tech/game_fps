@@ -1,9 +1,8 @@
 [gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/main/main.gd" id="1"]
-[ext_resource type="PackedScene" path="res://scenes/test_room.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/stages/stage_01.tscn" id="2"]
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="3"]
-[ext_resource type="PackedScene" path="res://scenes/enemy.tscn" id="enemy"]
 [ext_resource type="PackedScene" path="res://scenes/stage_exit.tscn" id="exit"]
 [ext_resource type="PackedScene" path="res://scenes/result_screen.tscn" id="result"]
 [ext_resource type="Resource" path="res://config/stage_settings.tres" id="stage"]
@@ -21,16 +20,13 @@ settings = ExtResource("stage")
 [node name="World" type="Node3D" parent="."]
 process_mode = 1
 
-[node name="TestRoom" parent="World" instance=ExtResource("2")]
+[node name="Stage" parent="World" instance=ExtResource("2")]
 
 [node name="Player" parent="World" instance=ExtResource("3")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 6)
 
-[node name="Enemy" parent="World" instance=ExtResource("enemy")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.05, -24)
-
 [node name="StageExit" parent="World" instance=ExtResource("exit")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -28)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.5, 1.2, -92.5)
 
 [node name="PauseOverlay" type="CanvasLayer" parent="."]
 layer = 10

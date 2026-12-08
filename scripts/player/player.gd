@@ -33,6 +33,7 @@ var _recoil: float = 0.0
 var _roll: float = 0.0
 var _recoil_recovery_time: float = 0.1
 
+@onready var weapon: Weapon = $Camera/Weapon
 @onready var _camera: Camera3D = $Camera
 @onready var _hurt_sound: AudioStreamPlayer = $HurtSound
 @onready var _collision: CollisionShape3D = $Collision

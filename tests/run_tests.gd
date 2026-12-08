@@ -45,6 +45,9 @@ func _run() -> void:
 	await _seconds(0.1)
 	print("--- ステージの流れ")
 	await _test_stage_flow()
+	await _seconds(0.1)
+	print("--- ステージ1を通しで進む")
+	await _test_stage_01()
 	for i: int in 5:
 		await process_frame
 		OS.delay_msec(50)
@@ -648,7 +651,7 @@ func _wait_restart(old_id: int, limit: float) -> float:
 func _test_stage_flow() -> void:
 	for action: StringName in InputMap.get_actions():
 		Input.action_release(action)
-	change_scene_to_file("res://scenes/main.tscn")
+	change_scene_to_file("res://tests/test_main.tscn")
 	await _seconds(0.5)
 	var weapon: Weapon = _stage_player().get_node("Camera/Weapon") as Weapon
 	var result: ResultScreen = current_scene.get_node("ResultScreen") as ResultScreen
@@ -729,7 +732,126 @@ func _test_stage_flow() -> void:
 	_check("時間の表示", ResultScreen.format_time(75.46) == "1:15.4", ResultScreen.format_time(75.46))
 	for locale: String in ["ja", "en"]:
 		TranslationServer.set_locale(locale)
-		for key: String in ["RESULT_DEATH", "RESULT_CLEAR", "RESULT_TIME", "HINT_RETRY", "HINT_AGAIN", "HINT_EXIT_CLOSED"]:
+		for key: String in ["RESULT_DEATH", "RESULT_CLEAR", "RESULT_TIME", "HINT_RETRY", "HINT_AGAIN", "HINT_EXIT_CLOSED", "HINT_DOOR_ENEMIES", "HINT_DOOR_TARGETS", "HINT_JUMP", "HINT_CROUCH", "HINT_SLIDE", "HINT_SHOOT", "HINT_WEAK_POINT"]:
 			if tr(key) == key:
 				_check("翻訳がある", false, [locale, key])
+	current_scene.queue_free()
+
+
+## 走って目的地へ向かう。着いたら true を返す。
+func _walk_to(x: float, z: float, limit: float = 8.0) -> bool:
+	var player: Player = _stage_player()
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	var arrived: bool = false
+	for i: int in int(limit * Engine.physics_ticks_per_second):
+		var offset: Vector2 = Vector2(x - player.global_position.x, z - player.global_position.z)
+		if offset.length() < 0.4:
+			arrived = true
+			break
+		player.yaw = atan2(-offset.x, -offset.y)
+		await physics_frame
+	Input.action_release("move_forward")
+	Input.action_release("sprint")
+	return arrived
+
+
+func _defeat(room: Node) -> void:
+	for node: Node in room.get_children():
+		if node is Enemy:
+			(node as Enemy).take_damage(10000)
+	await _seconds(0.1)
+
+
+func _test_stage_01() -> void:
+	change_scene_to_file("res://scenes/main.tscn")
+	await _seconds(0.5)
+	var stage: Node = current_scene.get_node("World/Stage")
+	var player: Player = _stage_player()
+	var hint: Label = current_scene.get_node("HintLayer/Label") as Label
+	var enemies: Array[Node] = get_nodes_in_group("enemies")
+	_check("敵は8体", enemies.size() == 8, enemies.size())
+	for node: Node in enemies:
+		var enemy: Enemy = node as Enemy
+		if not enemy.is_on_floor() or enemy.brain.state != EnemyBrain.State.IDLE:
+			_check("敵が床に立って待機している", false, enemy.get_path())
+	_click()
+	await _seconds(0.1)
+	_check("銃を拾うまで撃てない", player.weapon.state.ammo == 8 and not player.weapon.equipped, player.weapon.state.ammo)
+
+	# 部屋1: 立ったままでは通れず、動作を使えば通れる。
+	_check("跳ばないと段を越えられない", not await _walk_to(0, -1, 2.0), player.global_position)
+	_check("ジャンプの案内が出る", hint.text == "HINT_JUMP", hint.text)
+	Input.action_press("jump")
+	await _seconds(0.05)
+	var passed: bool = await _walk_to(0, -2.5, 3.0)
+	Input.action_release("jump")
+	_check("跳ぶと越えられる", passed, player.global_position)
+	_check("立ったままでは梁をくぐれない", not await _walk_to(0, -7, 2.0), player.global_position)
+	Input.action_press("crouch")
+	passed = await _walk_to(0, -7, 6.0)
+	Input.action_release("crouch")
+	_check("しゃがむとくぐれる", passed, player.global_position)
+	await _seconds(0.3)
+	await _walk_to(0, -10.2)
+	Input.action_press("crouch")
+	passed = await _walk_to(0, -19, 8.0)
+	Input.action_release("crouch")
+	_check("トンネルを抜けられる", passed, player.global_position)
+
+	# 部屋2
+	_check("銃の場所に着く", await _walk_to(0, -25.9), player.global_position)
+	await _seconds(0.1)
+	_check("銃を拾える", player.weapon.equipped, player.weapon.equipped)
+	await _walk_to(1.8, -26)
+	await _walk_to(0, -35)
+	_check("的を倒すまで扉は通れない", not await _walk_to(0, -41, 2.0) and hint.text == "HINT_DOOR_TARGETS", player.global_position)
+	var storage: Node = stage.get_node("Room2Storage")
+	for target: String in ["Target1", "Target2", "Target2"]:
+		(storage.get_node(target) as Target).take_damage(1000)
+	_check("的が残っていると開かない", not (storage.get_node("Door") as StageDoor).is_open, "")
+	(storage.get_node("Target3") as Target).take_damage(1000)
+	await _seconds(0.1)
+	_check("的を全部倒すと通れる", await _walk_to(0, -46), player.global_position)
+
+	# 部屋3
+	player.health = 40
+	await _defeat(stage.get_node("Room3Changing"))
+	_check("敵を倒すと扉が開き、仮に全回復する", player.health == 100, player.health)
+	await _walk_to(2.5, -49)
+	await _walk_to(2.8, -54.5)
+	_check("部屋4に着く", await _walk_to(17, -54.5), player.global_position)
+
+	# 部屋4: 敵が実際に気付いて攻撃してくるかも見る。
+	var carousel: Node = stage.get_node("Room4Carousel")
+	await _walk_to(22, -50)
+	for i: int in 15 * 60:
+		await physics_frame
+		if player.health < 100:
+			break
+	_check("部屋4の敵が攻撃してくる", player.health < 100, player.health)
+	await _defeat(carousel)
+	await _walk_to(27.5, -48.2)
+	await _walk_to(34, -54.5)
+	_check("部屋5に着く", await _walk_to(43, -54.5), player.global_position)
+	await _walk_to(50.5, -54.5)
+	_check("部屋6に着く", await _walk_to(50.5, -74), player.global_position)
+
+	# 部屋6: 敵が坂を使って舞台から下りてこられるか。
+	var map: RID = root.world_3d.navigation_map
+	for node: Node in stage.get_node("Room6Stage").get_children():
+		if node is Enemy:
+			var path: PackedVector3Array = NavigationServer3D.map_get_path(map, (node as Enemy).global_position, player.global_position, true)
+			if path.is_empty() or path[path.size() - 1].distance_to(player.global_position) > 1.0:
+				_check("敵がプレイヤーの所まで来られる", false, node.name)
+	await _defeat(stage.get_node("Room6Stage"))
+	await _walk_to(50.5, -82)
+	await _walk_to(40.5, -82)
+	await _walk_to(40.5, -89.5)
+	await _walk_to(50.5, -90)
+	var result: ResultScreen = current_scene.get_node("ResultScreen") as ResultScreen
+	if not result.visible:
+		await _walk_to(50.5, -92, 2.0)
+	_check("坂から舞台に上がり、出口でクリアになる", result.visible, [player.global_position, (result.get_node("Detail") as Label).text])
+	paused = false
 	current_scene.queue_free()

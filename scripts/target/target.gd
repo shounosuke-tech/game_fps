@@ -2,6 +2,8 @@ class_name Target
 extends StaticBody3D
 ## 試験用の的。倒れると、しばらくして起き上がる。
 
+signal died
+
 @export var max_health: int = 100
 ## 倒れてから起き上がるまでの時間 (秒)
 @export var respawn_time: float = 1.5
@@ -38,6 +40,7 @@ func take_damage(amount: int) -> bool:
 	_tween.tween_interval(respawn_time)
 	_tween.tween_callback(_stand_up)
 	_tween.tween_property(_sprite, "scale", Vector3.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	died.emit()
 	return true
 
 

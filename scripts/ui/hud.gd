@@ -45,7 +45,7 @@ func _draw() -> void:
 	if state.is_reloading():
 		draw_rect(Rect2(144, 102, 32, 4), DARK)
 		draw_rect(Rect2(145, 103, roundf(30.0 * state.reload_progress()), 2), CREAM)
-	var size_max: int = weapon.settings.magazine_size
+	var size_max: int = weapon.settings.magazine_size if weapon.equipped else 0
 	for i: int in size_max:
 		var at: Vector2 = Vector2(312 - (size_max - i) * 6, 164)
 		draw_rect(Rect2(at - Vector2.ONE, Vector2(6, 12)), DARK)

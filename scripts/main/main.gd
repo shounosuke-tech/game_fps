@@ -15,6 +15,7 @@ var _hint_left: float = 0.0
 
 @onready var _pause_overlay: CanvasLayer = $PauseOverlay
 @onready var _hint_layer: CanvasLayer = $HintLayer
+@onready var _hint_label: Label = $HintLayer/Label
 @onready var _result: ResultScreen = $ResultScreen
 @onready var _player: Player = $World/Player
 @onready var _exit: StageExit = $World/StageExit
@@ -23,7 +24,11 @@ var _hint_left: float = 0.0
 func _ready() -> void:
 	_player.died.connect(_on_player_died)
 	_exit.reached.connect(_on_exit_reached)
-	_exit.blocked.connect(_on_exit_blocked)
+	_exit.blocked.connect(_show_hint.bind("HINT_EXIT_CLOSED"))
+	for zone: Node in get_tree().get_nodes_in_group("hint_zones"):
+		(zone as HintZone).entered.connect(_show_hint)
+	for door: Node in get_tree().get_nodes_in_group("stage_doors"):
+		(door as StageDoor).opened.connect(_on_door_opened)
 	for node: Node in get_tree().get_nodes_in_group("enemies"):
 		_enemies_left += 1
 		(node as Enemy).died.connect(_on_enemy_died)
@@ -85,8 +90,14 @@ func _on_enemy_died() -> void:
 		_exit.open()
 
 
-func _on_exit_blocked() -> void:
+func _show_hint(key: String) -> void:
+	_hint_label.text = key
 	_hint_left = settings.hint_time
+
+
+func _on_door_opened() -> void:
+	# 仮の処理。回復の仕組みを作ったら（段階5-3）なくす。
+	_player.health = _player.settings.max_health
 
 
 func _on_exit_reached() -> void:
