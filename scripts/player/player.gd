@@ -192,6 +192,15 @@ func take_damage(amount: int) -> void:
 		died.emit()
 
 
+## 体力を回復する。最大を超える分は回復しない。実際に回復した量を返す。
+func heal(amount: int) -> int:
+	if health <= 0:
+		return 0
+	var healed: int = clampi(settings.max_health - health, 0, amount)
+	health += healed
+	return healed
+
+
 func eye_position() -> Vector3:
 	return global_position + Vector3.UP * _eye_height + _lean_vector(_lean)
 

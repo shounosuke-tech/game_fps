@@ -47,6 +47,7 @@ func _run() -> void:
 	await _test_headshot()
 	await _test_enemy()
 	await _test_melee_enemy()
+	await _test_pickups()
 	# 音の再生中に終了するとエラーになるため、片付けて音声処理を待つ。
 	_player.queue_free()
 	for child: Node in root.get_children():
@@ -426,6 +427,18 @@ func _test_weapon_state() -> void:
 		elapsed += step
 	_check("リロード中は撃てない", fired == 0, fired)
 	_check("リロードは 1.4 秒で満タン", absf(elapsed - 1.4) < 0.02 and state.ammo == 8, elapsed)
+	_check("リロードした分だけ予備の弾が減る", state.reserve == gun.start_reserve - 8, state.reserve)
+	state.ammo = 2
+	state.reserve = 3
+	state.start_reload()
+	for i: int in 120:
+		state.advance(step)
+	_check("予備が足りなければ、ある分だけ込める", state.ammo == 5 and state.reserve == 0, [state.ammo, state.reserve])
+	state.ammo = 0
+	_check("予備がなければリロードできない", not state.start_reload(), state.reserve)
+	var added: int = state.add_reserve(gun.max_reserve + 10)
+	_check("予備は上限までしか増えない", added == gun.max_reserve and state.reserve == gun.max_reserve, state.reserve)
+	_check("上限なら増えない", state.add_reserve(5) == 0, state.reserve)
 
 
 func _click() -> void:
@@ -723,6 +736,67 @@ func _test_enemy() -> void:
 		_player.take_damage(15)
 	_check("体力0で1度だけ死亡になる", _player.health == 0 and deaths[0] == 1, deaths[0])
 
+
+
+func _spawn_item(scene: String, position: Vector3) -> ItemPickup:
+	var item: ItemPickup = (load(scene) as PackedScene).instantiate() as ItemPickup
+	item.position = position
+	root.add_child(item)
+	return item
+
+
+func _test_pickups() -> void:
+	var weapon: Weapon = _player.get_node("Camera/Weapon") as Weapon
+	var spot: Vector3 = Vector3(-3, 0.05, 5)
+	await _place(spot)
+	_player.health = 50
+	var bottle: ItemPickup = _spawn_item("res://scenes/health_pickup.tscn", spot)
+	var heal: int = bottle.settings.health_amount
+	await _seconds(0.2)
+	_check("回復の瓶で体力が戻る", _player.health == 50 + heal and not bottle.monitoring, _player.health)
+	await _seconds(0.5)
+	_check("拾った物は消える", not is_instance_valid(bottle), is_instance_valid(bottle))
+
+	_player.health = _player.settings.max_health
+	bottle = _spawn_item("res://scenes/health_pickup.tscn", spot)
+	await _seconds(0.2)
+	_check("体力が満タンなら拾わずに残る", is_instance_valid(bottle) and bottle.monitoring, _player.health)
+	_player.health = 90
+	await _seconds(0.2)
+	_check("重なったまま体力が減れば、その時点で拾う", _player.health == 100 and not bottle.monitoring, _player.health)
+
+	weapon.state.reserve = 10
+	var box: ItemPickup = _spawn_item("res://scenes/ammo_pickup.tscn", spot)
+	await _seconds(0.2)
+	_check("弾の箱で予備の弾が増える", weapon.state.reserve == 10 + box.settings.ammo_amount, weapon.state.reserve)
+	weapon.state.reserve = weapon.settings.max_reserve
+	box = _spawn_item("res://scenes/ammo_pickup.tscn", spot)
+	await _seconds(0.2)
+	_check("予備の弾が上限なら拾わずに残る", is_instance_valid(box) and box.monitoring, weapon.state.reserve)
+	box.queue_free()
+	weapon.equipped = false
+	weapon.state.reserve = 0
+	box = _spawn_item("res://scenes/ammo_pickup.tscn", spot)
+	await _seconds(0.2)
+	_check("銃を持つ前は弾を拾わない", weapon.state.reserve == 0 and box.monitoring, weapon.state.reserve)
+	box.queue_free()
+	weapon.equipped = true
+	weapon.state.reserve = weapon.settings.start_reserve
+
+	# 倒した敵は弾を落とす。前のテストで倒した敵の落とし物は片付けておく。
+	for old: Node in root.find_children("*", "ItemPickup", false, false):
+		old.queue_free()
+	var enemy: Enemy = _spawn_enemy(Vector3(3, 0.05, -24))
+	await _seconds(0.1)
+	enemy.take_damage(10000)
+	await _seconds(0.1)
+	var drops: Array[Node] = root.find_children("*", "ItemPickup", false, false).filter(
+		func(item: Node) -> bool: return (item as ItemPickup).kind == ItemPickup.Kind.DROPPED_AMMO and not item.is_queued_for_deletion()
+	)
+	_check("倒した敵は弾を落とす", drops.size() == 1 and (drops[0] as Node3D).global_position.distance_to(enemy.global_position) < 0.5, [drops.size(), (drops[0] as Node3D).global_position if drops.size() > 0 else Vector3.ZERO, enemy.global_position])
+	for drop: Node in drops:
+		drop.queue_free()
+	await _clear_enemy(enemy)
 
 
 func _test_melee_enemy() -> void:
@@ -1101,6 +1175,10 @@ func _test_stage_01() -> void:
 	await _seconds(0.1)
 	_check("銃を拾える", player.weapon.equipped, player.weapon.equipped)
 	await _walk_to(1.8, -26)
+	# 弾の箱は射的のカウンターの奥にあるので、カウンターの間を通って回り込む。
+	await _walk_to(0, -32.8)
+	_check("弾の箱を拾うと予備の弾が増える", await _walk_to(5, -33) and player.weapon.state.reserve == player.weapon.settings.start_reserve + (stage.get_node("Room2Storage/Ammo1") as ItemPickup).settings.ammo_amount, player.weapon.state.reserve)
+	var reserve_at_door: int = player.weapon.state.reserve
 	await _walk_to(0, -35)
 	_check("的を倒すまで扉は通れない", not await _walk_to(0, -41, 2.0) and current_scene.get("hint_key") == "HINT_DOOR_TARGETS", player.global_position)
 	var storage: Node = stage.get_node("Room2Storage")
@@ -1114,7 +1192,7 @@ func _test_stage_01() -> void:
 	# 部屋3
 	player.health = 40
 	await _defeat(stage.get_node("Room3Changing"))
-	_check("敵を倒すと扉が開き、仮に全回復する", player.health == 100, player.health)
+	_check("扉が開いても体力は回復しない", player.health == 40, player.health)
 
 	# 倒れると、最後に開けた扉の先から再開する。
 	await _seconds(0.5)
@@ -1131,6 +1209,8 @@ func _test_stage_01() -> void:
 	var facing: Vector2 = Vector2(-sin(player.yaw), -cos(player.yaw))
 	_check("最後に開けた扉の先 (部屋4への通路) から、先を向いて再開する", Vector2(player.global_position.x - 9.25, player.global_position.z + 54.5).length() < 0.5 and facing.x > 0.99, [player.global_position, facing])
 	_check("再開しても銃を持っている", player.weapon.equipped and player.weapon.state.ammo == 8, player.weapon.equipped)
+	_check("再開すると体力は満タン、予備の弾は扉を開けた時点の数", player.health == 100 and player.weapon.state.reserve == reserve_at_door, [player.health, player.weapon.state.reserve, reserve_at_door])
+	_check("再開しても、拾った物は戻らない", not stage.get_node("Room2Storage").has_node("Ammo1") and stage.get_node("Room3Changing").has_node("Ammo1"), "")
 	_check("開けた扉は開いたまま", (stage.get_node("Room2Storage/Door") as StageDoor).is_open and (stage.get_node("Room3Changing/Door") as StageDoor).is_open, "")
 	_check("倒した的と敵は戻らず、先の敵は残る", not stage.get_node("Room2Storage").has_node("Target1") and not stage.get_node("Room3Changing").has_node("Enemy1") and get_nodes_in_group("enemies").size() == 8, get_nodes_in_group("enemies").size())
 	var resumed_time: float = current_scene.get("play_time")

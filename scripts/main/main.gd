@@ -9,6 +9,9 @@ static var _checkpoint_scene: String = ""
 static var _checkpoint_doors: Array[NodePath] = []
 static var _checkpoint_armed: bool = false
 static var _checkpoint_time: float = 0.0
+## 扉を開けた時点の予備の弾と、それまでに拾った物 (このノードからの相対パス)。
+static var _checkpoint_reserve: int = 0
+static var _checkpoint_taken: Array[NodePath] = []
 
 @export var settings: StageSettings
 
@@ -21,6 +24,8 @@ var _enemies_left: int = 0
 var _hint_left: float = 0.0
 ## 今出している案内の翻訳キー。
 var hint_key: String = ""
+## このプレイで拾った、ステージに置かれた物。
+var _taken: Array[NodePath] = []
 
 @onready var _pause_menu: PauseMenu = $PauseMenu
 @onready var _hint_layer: CanvasLayer = $HintLayer
@@ -42,6 +47,9 @@ func _ready() -> void:
 		_clear_checkpoint()
 	if not _checkpoint_doors.is_empty():
 		_resume_from_checkpoint()
+	for pickup: Node in get_tree().get_nodes_in_group("pickups"):
+		if not pickup.is_queued_for_deletion():
+			(pickup as ItemPickup).taken.connect(_on_pickup_taken.bind(get_path_to(pickup)))
 	for door: Node in get_tree().get_nodes_in_group("stage_doors"):
 		(door as StageDoor).opened.connect(_on_door_opened.bind(door))
 	for node: Node in get_tree().get_nodes_in_group("enemies"):
@@ -124,8 +132,12 @@ func _on_door_opened(door: StageDoor) -> void:
 	_checkpoint_scene = scene_file_path
 	_checkpoint_doors.append(get_path_to(door))
 	_checkpoint_armed = _player.weapon.equipped
-	# 仮の処理。回復の仕組みを作ったら（段階5-3）なくす。
-	_player.health = _player.settings.max_health
+	_checkpoint_reserve = _player.weapon.state.reserve
+	_checkpoint_taken = _taken.duplicate()
+
+
+func _on_pickup_taken(path: NodePath) -> void:
+	_taken.append(path)
 
 
 func _on_exit_reached() -> void:
@@ -143,6 +155,8 @@ func _clear_checkpoint() -> void:
 	_checkpoint_doors = []
 	_checkpoint_armed = false
 	_checkpoint_time = 0.0
+	_checkpoint_reserve = 0
+	_checkpoint_taken = []
 
 
 ## 開けた扉を開いた状態にし、最後の扉の先から始める。時間は倒れた時点から続ける。
@@ -156,6 +170,12 @@ func _resume_from_checkpoint() -> void:
 	_player.yaw = respawn.basis.get_euler().y
 	_player.reset_physics_interpolation()
 	play_time = _checkpoint_time
+	# 拾った物は戻らない。予備の弾は扉を開けた時点の数にし、少なすぎれば最初の数まで足す。
+	for path: NodePath in _checkpoint_taken:
+		get_node(path).queue_free()
+	_taken = _checkpoint_taken.duplicate()
+	var weapon: Weapon = _player.weapon
+	weapon.state.reserve = maxi(_checkpoint_reserve, weapon.settings.start_reserve)
 	if _checkpoint_armed:
 		for pickup: Node in find_children("*", "WeaponPickup", true, false):
 			pickup.queue_free()

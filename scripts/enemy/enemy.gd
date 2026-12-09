@@ -19,6 +19,8 @@ const FRAME_DOWN: int = 4
 const FRAME_ATTACK: int = 5
 
 @export var settings: EnemySettings
+## 倒れたときに落とす物。空なら何も落とさない。
+@export var drop_scene: PackedScene
 
 var health: int
 var brain: EnemyBrain
@@ -91,10 +93,20 @@ func take_damage(amount: int) -> bool:
 		hitbox.collision_layer = 0
 	_sprite.frame = FRAME_DOWN
 	_notice_mark.hide()
+	_drop_item()
 	_tween.tween_interval(1.0)
 	_tween.tween_callback(queue_free)
 	died.emit()
 	return true
+
+
+func _drop_item() -> void:
+	if drop_scene == null:
+		return
+	var item: Node3D = drop_scene.instantiate() as Node3D
+	item.position = position
+	# 物理の判定の途中で呼ばれることがあるので、追加は後回しにする。
+	get_parent().add_child.call_deferred(item)
 
 
 ## 攻撃を始めてよいなら true。攻撃が届く距離にいるときだけ呼ばれる。種類ごとに書き換える。

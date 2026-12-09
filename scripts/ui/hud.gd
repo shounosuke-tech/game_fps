@@ -10,6 +10,13 @@ const TEAL: Color = Color("4fb8a8")
 const MARK_TIME: float = 0.15
 const HURT_TIME: float = 0.25
 const HEALTH_BLOCKS: int = 10
+## 3x5 ドットの数字。1行が3ビットで、上の行から順に並ぶ。
+const DIGITS: Array[int] = [
+	0b111_101_101_101_111, 0b010_110_010_010_111, 0b111_001_111_100_111, 0b111_001_111_001_111,
+	0b101_101_111_001_001, 0b111_100_111_001_111, 0b111_100_111_101_111, 0b111_001_010_010_010,
+	0b111_101_111_101_111, 0b111_101_111_001_111,
+]
+const DIGIT_SCALE: int = 2
 
 @export var weapon: Weapon
 @export var player: Player
@@ -54,8 +61,30 @@ func _draw() -> void:
 			draw_rect(Rect2(at, Vector2(4, 10)), YELLOW)
 		else:
 			draw_rect(Rect2(at + Vector2(0, 8), Vector2(4, 2)), empty_color)
+	if weapon.equipped:
+		# 予備の弾の数を、弾倉の左に右寄せで示す。尽きたら赤。
+		var reserve_color: Color = RED if state.reserve == 0 else CREAM
+		_draw_number(state.reserve, Vector2(312 - size_max * 6 - 6, 164), reserve_color)
 
 	_draw_health()
+
+
+## 数字を、right_top を右上の角として右寄せで描く。
+func _draw_number(value: int, right_top: Vector2, color: Color) -> void:
+	var text: String = str(value)
+	var width: int = 4 * DIGIT_SCALE
+	for i: int in text.length():
+		var left: Vector2 = right_top + Vector2((i - text.length()) * width, 0)
+		var bits: int = DIGITS[text.unicode_at(i) - 48]
+		for row: int in 5:
+			for column: int in 3:
+				if bits & (1 << (14 - row * 3 - column)):
+					var dot: Vector2 = left + Vector2(column, row) * DIGIT_SCALE
+					draw_rect(Rect2(dot - Vector2.ONE, Vector2.ONE * (DIGIT_SCALE + 2)), DARK)
+		for row: int in 5:
+			for column: int in 3:
+				if bits & (1 << (14 - row * 3 - column)):
+					draw_rect(Rect2(left + Vector2(column, row) * DIGIT_SCALE, Vector2.ONE * DIGIT_SCALE), color)
 
 
 func _draw_health() -> void:

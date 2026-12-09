@@ -1,0 +1,31 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/item/item_pickup.gd" id="1"]
+[ext_resource type="Resource" path="res://config/pickup_settings.tres" id="2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/placeholder_ammo.png" id="3"]
+[ext_resource type="AudioStream" path="res://assets/sounds/placeholder_pickup_ammo.wav" id="4"]
+
+[sub_resource type="BoxShape3D" id="shape"]
+size = Vector3(1.2, 1.6, 1.2)
+
+[node name="DroppedAmmo" type="Area3D"]
+collision_layer = 0
+collision_mask = 4
+script = ExtResource("1")
+kind = 2
+settings = ExtResource("2")
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+shape = SubResource("shape")
+
+[node name="Sprite" type="Sprite3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
+pixel_size = 0.015
+billboard = 2
+alpha_cut = 1
+texture_filter = 0
+texture = ExtResource("3")
+
+[node name="Sound" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("4")

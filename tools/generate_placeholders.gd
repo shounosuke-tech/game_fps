@@ -9,6 +9,7 @@ const MID: Color = Color("544a78")
 const CREAM: Color = Color("f4f0e0")
 const RED: Color = Color("e8433f")
 const YELLOW: Color = Color("f2c14e")
+const TEAL: Color = Color("4fb8a8")
 
 
 func _initialize() -> void:
@@ -18,6 +19,7 @@ func _initialize() -> void:
 	_enemy()
 	_melee()
 	_bullet_and_notice()
+	_pickups()
 	# 音: 長さ, 開始と終了の周波数, ノイズの割合, 減衰の速さ, 音量
 	_sound("shoot", [[0.26, 320.0, 45.0, 0.6, 14.0, 0.9]])
 	_sound("hit", [[0.04, 900.0, 900.0, 0.0, 20.0, 0.6], [0.07, 1350.0, 1350.0, 0.0, 30.0, 0.6]])
@@ -36,6 +38,8 @@ func _initialize() -> void:
 	_sound("death", [[0.14, 330.0, 320.0, 0.0, 4.0, 0.6], [0.14, 262.0, 250.0, 0.0, 4.0, 0.6], [0.4, 196.0, 90.0, 0.05, 5.0, 0.6]])
 	_sound("clear", [[0.1, 523.0, 523.0, 0.0, 5.0, 0.5], [0.1, 659.0, 659.0, 0.0, 5.0, 0.5], [0.1, 784.0, 784.0, 0.0, 5.0, 0.5], [0.4, 1047.0, 1047.0, 0.0, 6.0, 0.5]])
 	_sound("exit_open", [[0.12, 392.0, 392.0, 0.0, 4.0, 0.5], [0.3, 587.0, 587.0, 0.0, 6.0, 0.5]])
+	_sound("pickup_health", [[0.06, 660.0, 660.0, 0.0, 6.0, 0.5], [0.06, 880.0, 880.0, 0.0, 6.0, 0.5], [0.14, 1320.0, 1500.0, 0.0, 10.0, 0.5]])
+	_sound("pickup_ammo", [[0.04, 400.0, 300.0, 0.5, 40.0, 0.6], [0.05, 800.0, 800.0, 0.2, 40.0, 0.5]])
 	quit()
 
 
@@ -240,6 +244,27 @@ func _melee() -> void:
 		e.fill_rect(Rect2i(23, 31, 2, 2), DARK)
 		sheet.blit_rect(e, Rect2i(0, 0, 48, 64), Vector2i(frame * 48, 0))
 	sheet.save_png("res://assets/sprites/placeholder_melee.png")
+
+
+
+## 回復のラムネ瓶 (青緑) と、射的のコルク弾の箱 (黄)。
+func _pickups() -> void:
+	var bottle: Image = Image.create_empty(16, 24, false, Image.FORMAT_RGBA8)
+	_rect(bottle, 6, 0, 4, 3, CREAM)
+	_rect(bottle, 5, 2, 6, 6, TEAL)
+	_rect(bottle, 3, 7, 10, 17, TEAL)
+	_disc(bottle, 8, 6, 2, 2, CREAM)
+	bottle.fill_rect(Rect2i(5, 10, 1, 10), CREAM)
+	bottle.fill_rect(Rect2i(4, 13, 8, 3), CREAM)
+	bottle.fill_rect(Rect2i(5, 14, 6, 1), TEAL)
+	bottle.save_png("res://assets/sprites/placeholder_health.png")
+	var box: Image = Image.create_empty(24, 16, false, Image.FORMAT_RGBA8)
+	_rect(box, 0, 3, 24, 13, YELLOW)
+	_rect(box, 0, 3, 24, 4, YELLOW)
+	for x: int in [4, 9, 14, 19]:
+		_rect(box, x - 1, 0, 3, 5, CREAM)
+	box.fill_rect(Rect2i(3, 9, 18, 3), RED)
+	box.save_png("res://assets/sprites/placeholder_ammo.png")
 
 
 func _bullet_and_notice() -> void:

@@ -9,6 +9,8 @@
 [ext_resource type="PackedScene" path="res://scenes/melee_enemy.tscn" id="melee"]
 [ext_resource type="PackedScene" path="res://scenes/stage_door.tscn" id="door"]
 [ext_resource type="PackedScene" path="res://scenes/weapon_pickup.tscn" id="pickup"]
+[ext_resource type="PackedScene" path="res://scenes/health_pickup.tscn" id="health"]
+[ext_resource type="PackedScene" path="res://scenes/ammo_pickup.tscn" id="ammo"]
 
 [sub_resource type="StandardMaterial3D" id="wall"]
 albedo_texture = ExtResource("1")
@@ -350,6 +352,9 @@ material = SubResource("wall")
 [node name="Respawn" type="Marker3D" parent="Room2Storage"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -40.25)
 
+[node name="Ammo1" parent="Room2Storage" instance=ExtResource("ammo")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, -33)
+
 [node name="Room3Changing" type="Node3D" parent="."]
 
 [node name="Floor" type="CSGBox3D" parent="Room3Changing"]
@@ -480,6 +485,12 @@ material = SubResource("wall")
 
 [node name="Respawn" type="Marker3D" parent="Room3Changing"]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 9.25, 0, -54.5)
+
+[node name="Ammo1" parent="Room3Changing" instance=ExtResource("ammo")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.5, 0, -57.5)
+
+[node name="Health1" parent="Room3Changing" instance=ExtResource("health")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0, -45.5)
 
 [node name="Room4Carousel" type="Node3D" parent="."]
 
@@ -669,6 +680,15 @@ respawn_point = NodePath("../Respawn")
 [node name="Respawn" type="Marker3D" parent="Room4Carousel"]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 41.75, 0, -54.5)
 
+[node name="Ammo1" parent="Room4Carousel" instance=ExtResource("ammo")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 0, -64)
+
+[node name="Ammo2" parent="Room4Carousel" instance=ExtResource("ammo")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 37.5, 0, -44.5)
+
+[node name="Health1" parent="Room4Carousel" instance=ExtResource("health")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 0, -45)
+
 [node name="Room5Mirrors" type="Node3D" parent="."]
 
 [node name="Floor" type="CSGBox3D" parent="Room5Mirrors"]
@@ -790,6 +810,12 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 51.975, 1.5, -68)
 use_collision = true
 size = Vector3(0.15, 2.2, 1.2)
 material = SubResource("mirror")
+
+[node name="Ammo1" parent="Room5Mirrors" instance=ExtResource("ammo")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 43, 0, -55.8)
+
+[node name="Health1" parent="Room5Mirrors" instance=ExtResource("health")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 45.5, 0, -55.8)
 
 [node name="Room6Stage" type="Node3D" parent="."]
 
@@ -918,3 +944,12 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 48, 1.25, -89.5)
 
 [node name="Enemy2" parent="Room6Stage" instance=ExtResource("enemy")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 53, 1.25, -89.5)
+
+[node name="Ammo1" parent="Room6Stage" instance=ExtResource("ammo")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 40, 0, -75)
+
+[node name="Health1" parent="Room6Stage" instance=ExtResource("health")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 61, 0, -75)
+
+[node name="Health2" parent="Room6Stage" instance=ExtResource("health")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 60.5, 1.2, -91)

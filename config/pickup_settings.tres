@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="PickupSettings" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/item/pickup_settings.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+health_amount = 35
+ammo_amount = 16
+dropped_ammo_amount = 4
