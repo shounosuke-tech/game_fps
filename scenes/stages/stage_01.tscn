@@ -11,6 +11,12 @@
 [ext_resource type="PackedScene" path="res://scenes/weapon_pickup.tscn" id="pickup"]
 [ext_resource type="PackedScene" path="res://scenes/health_pickup.tscn" id="health"]
 [ext_resource type="PackedScene" path="res://scenes/ammo_pickup.tscn" id="ammo"]
+[ext_resource type="PackedScene" path="res://scenes/skill_altar.tscn" id="altar"]
+[ext_resource type="Script" path="res://scripts/skill/skill_choice.gd" id="choice"]
+[ext_resource type="Texture2D" path="res://assets/sprites/placeholder_skill_wall_jump.png" id="icon_wall"]
+[ext_resource type="Texture2D" path="res://assets/sprites/placeholder_skill_weak_point.png" id="icon_weak"]
+[ext_resource type="Texture2D" path="res://assets/sprites/placeholder_skill_kill_heal.png" id="icon_heal"]
+[ext_resource type="AudioStream" path="res://assets/sounds/placeholder_skill_get.wav" id="skill_sound"]
 
 [sub_resource type="StandardMaterial3D" id="wall"]
 albedo_texture = ExtResource("1")
@@ -817,6 +823,27 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 43, 0, -55.8)
 [node name="Health1" parent="Room5Mirrors" instance=ExtResource("health")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 45.5, 0, -55.8)
 
+[node name="SkillChoice" type="Node3D" parent="Room5Mirrors"]
+script = ExtResource("choice")
+
+[node name="Sound" type="AudioStreamPlayer" parent="Room5Mirrors/SkillChoice"]
+stream = ExtResource("skill_sound")
+
+[node name="WallJump" parent="Room5Mirrors/SkillChoice" instance=ExtResource("altar")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, -53.55)
+skill = 1
+icon = ExtResource("icon_wall")
+
+[node name="WeakPoint" parent="Room5Mirrors/SkillChoice" instance=ExtResource("altar")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 45, 0, -53.55)
+skill = 2
+icon = ExtResource("icon_weak")
+
+[node name="KillHeal" parent="Room5Mirrors/SkillChoice" instance=ExtResource("altar")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 48, 0, -53.55)
+skill = 3
+icon = ExtResource("icon_heal")
+
 [node name="Room6Stage" type="Node3D" parent="."]
 
 [node name="Floor" type="CSGBox3D" parent="Room6Stage"]
@@ -932,6 +959,28 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 54.5, 3.5, -83.5)
 use_collision = true
 size = Vector3(1, 7, 1)
 material = SubResource("wall")
+
+[node name="Platform" type="CSGBox3D" parent="Room6Stage"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 39.75, 1.7, -80.25)
+use_collision = true
+size = Vector3(2.5, 3.4, 4.5)
+material = SubResource("block")
+
+[node name="Flat" type="CSGBox3D" parent="Room6Stage"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 40.5, 2, -76)
+use_collision = true
+size = Vector3(0.2, 4, 4)
+material = SubResource("wall")
+
+[node name="Door" parent="Room6Stage" node_paths=PackedStringArray("required", "respawn_point") instance=ExtResource("door")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.5, 0, -72.25)
+required = [NodePath("../../Room5Mirrors/SkillChoice")]
+required_signal = &"chosen"
+hint_key = "HINT_DOOR_SKILL"
+respawn_point = NodePath("../Respawn")
+
+[node name="Respawn" type="Marker3D" parent="Room6Stage"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.5, 0, -73.75)
 
 [node name="Rusher1" parent="Room6Stage" instance=ExtResource("melee")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 44.5, 0.05, -84)

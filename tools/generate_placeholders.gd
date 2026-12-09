@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_melee()
 	_bullet_and_notice()
 	_pickups()
+	_skills()
 	# 音: 長さ, 開始と終了の周波数, ノイズの割合, 減衰の速さ, 音量
 	_sound("shoot", [[0.26, 320.0, 45.0, 0.6, 14.0, 0.9]])
 	_sound("hit", [[0.04, 900.0, 900.0, 0.0, 20.0, 0.6], [0.07, 1350.0, 1350.0, 0.0, 30.0, 0.6]])
@@ -40,6 +41,7 @@ func _initialize() -> void:
 	_sound("exit_open", [[0.12, 392.0, 392.0, 0.0, 4.0, 0.5], [0.3, 587.0, 587.0, 0.0, 6.0, 0.5]])
 	_sound("pickup_health", [[0.06, 660.0, 660.0, 0.0, 6.0, 0.5], [0.06, 880.0, 880.0, 0.0, 6.0, 0.5], [0.14, 1320.0, 1500.0, 0.0, 10.0, 0.5]])
 	_sound("pickup_ammo", [[0.04, 400.0, 300.0, 0.5, 40.0, 0.6], [0.05, 800.0, 800.0, 0.2, 40.0, 0.5]])
+	_sound("skill_get", [[0.08, 523.0, 523.0, 0.0, 4.0, 0.5], [0.08, 784.0, 784.0, 0.0, 4.0, 0.5], [0.08, 1047.0, 1047.0, 0.0, 4.0, 0.5], [0.5, 1568.0, 1568.0, 0.0, 5.0, 0.5]])
 	quit()
 
 
@@ -276,3 +278,46 @@ func _bullet_and_notice() -> void:
 	_rect(n, 1, 0, 6, 10, RED)
 	_rect(n, 1, 11, 6, 5, RED)
 	n.save_png("res://assets/sprites/placeholder_notice.png")
+
+
+## スキルの台に浮かぶ印。壁ジャンプ、弱点ダメージ増加、倒すと回復。
+func _skills() -> void:
+	var wall: Image = Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
+	_rect(wall, 0, 0, 5, 16, MID)
+	wall.fill_rect(Rect2i(1, 5, 3, 1), DARK)
+	wall.fill_rect(Rect2i(1, 10, 3, 1), DARK)
+	for i: int in 8:
+		wall.fill_rect(Rect2i(5 + i, 12 - i, 3, 3), DARK)
+	for i: int in 8:
+		wall.fill_rect(Rect2i(6 + i, 13 - i, 1, 1), YELLOW)
+		wall.fill_rect(Rect2i(6 + i, 12 - i, 1, 1), YELLOW)
+	wall.fill_rect(Rect2i(9, 2, 6, 2), DARK)
+	wall.fill_rect(Rect2i(13, 2, 2, 6), DARK)
+	wall.fill_rect(Rect2i(10, 2, 4, 1), YELLOW)
+	wall.fill_rect(Rect2i(14, 3, 1, 4), YELLOW)
+	wall.save_png("res://assets/sprites/placeholder_skill_wall_jump.png")
+	var target: Image = Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
+	_disc(target, 7.5, 7.5, 7.5, 7.5, RED)
+	_disc(target, 7.5, 7.5, 4.8, 4.8, CREAM)
+	_disc(target, 7.5, 7.5, 2.4, 2.4, RED)
+	target.save_png("res://assets/sprites/placeholder_skill_weak_point.png")
+	var heart: Image = Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
+	for y: int in 16:
+		for x: int in 16:
+			var p: Vector2 = Vector2((x - 7.5) / 7.0, (7.0 - y) / 7.0)
+			# ハートの形の式。内側を塗り、縁を黒くする。
+			var a: float = p.x * p.x + p.y * p.y - 0.55
+			var value: float = a * a * a - p.x * p.x * p.y * p.y * p.y * 1.1
+			if value <= 0.0:
+				heart.set_pixel(x, y, TEAL)
+	for y: int in 16:
+		for x: int in 16:
+			if heart.get_pixel(x, y).a == 0.0:
+				continue
+			for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var q: Vector2i = Vector2i(x, y) + d
+				if q.x < 0 or q.y < 0 or q.x > 15 or q.y > 15 or heart.get_pixel(q.x, q.y).a == 0.0:
+					heart.set_pixel(x, y, DARK)
+					break
+	heart.fill_rect(Rect2i(4, 4, 2, 2), CREAM)
+	heart.save_png("res://assets/sprites/placeholder_skill_kill_heal.png")

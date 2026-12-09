@@ -152,8 +152,9 @@ func _build_keys_page() -> VBoxContainer:
 		grid.add_child(button)
 	page.add_child(grid)
 
+	# マウス感度は、キーの表の空いた最後の欄に置く。
+	grid.add_child(_label("SETTINGS_MOUSE"))
 	var mouse_row: HBoxContainer = _row()
-	mouse_row.add_child(_label("SETTINGS_MOUSE"))
 	var slower: Button = _plain_button("<")
 	slower.pressed.connect(_change_mouse_scale.bind(-UserSettings.MOUSE_SCALE_STEP))
 	mouse_row.add_child(slower)
@@ -165,7 +166,7 @@ func _build_keys_page() -> VBoxContainer:
 	var faster: Button = _plain_button(">")
 	faster.pressed.connect(_change_mouse_scale.bind(UserSettings.MOUSE_SCALE_STEP))
 	mouse_row.add_child(faster)
-	page.add_child(mouse_row)
+	grid.add_child(mouse_row)
 
 	var bottom_row: HBoxContainer = _row()
 	var reset: Button = _button("SETTINGS_RESET")

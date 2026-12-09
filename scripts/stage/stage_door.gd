@@ -1,14 +1,16 @@
 class_name StageDoor
 extends StaticBody3D
-## 指定した敵や的をすべて倒すと開く扉。
+## 指定した敵や的をすべて倒すと開く扉。スキルの台など、倒す以外の条件にも使える。
 
 signal opened
 
 const RISE_TIME: float = 0.6
 const RISE_HEIGHT: float = 3.0
 
-## 倒す必要がある相手。died シグナルを持つノードを指定する。
+## 条件を満たす必要がある相手。required_signal のシグナルを持つノードを指定する。
 @export var required: Array[Node] = []
+## 相手が条件を満たしたときに出すシグナルの名前。
+@export var required_signal: StringName = &"died"
 @export var hint_key: String = "HINT_DOOR_ENEMIES"
 @export var open_material: Material
 ## 倒れたときに再開する位置と向き。扉の先に置いた目印を指定する。
@@ -29,7 +31,7 @@ func _ready() -> void:
 	_hint.key = hint_key
 	for node: Node in required:
 		_remaining[node] = true
-		node.connect("died", _on_required_died.bind(node))
+		node.connect(required_signal, _on_required_died.bind(node))
 
 
 func _on_required_died(node: Node) -> void:

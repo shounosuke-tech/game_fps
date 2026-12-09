@@ -24,9 +24,15 @@ const MANTLE_DEPTH: float = 0.3
 const MANTLE_RISE_SHARE: float = 0.6
 ## リーンで目を横へずらすとき、壁との間に残す半径 (m)。
 const LEAN_CLEARANCE: float = 0.15
+## 壁ジャンプで、直前に蹴った壁と同じ壁とみなす向きの一致度 (cos)。
+const WALL_SAME: float = 0.9
 const WORLD_MASK: int = 0b1
 
 @export var settings: PlayerSettings
+@export var skill_settings: SkillSettings
+
+## 持っているスキル。部屋5の台で1つ選ぶ。
+var skill: Skill.Id = Skill.Id.NONE
 
 var yaw: float = 0.0
 var pitch: float = 0.0
@@ -59,6 +65,8 @@ var _mantle_ahead: Vector3
 ## 地面に着くまでに、壁登りをもう一度できるか。
 var _climb_available: bool = true
 var _climb_left: float = 0.0
+## 最後に蹴った壁の向き。同じ壁は、地面に着くまで続けて蹴れない。
+var _kicked_wall: Vector3 = Vector3.ZERO
 ## リーンで目が横へずれている量 (m)。右が正。
 var _lean: float = 0.0
 var _previous_lean: float = 0.0
@@ -119,6 +127,7 @@ func _physics_process(delta: float) -> void:
 	if on_floor:
 		_climb_available = true
 		is_climbing = false
+		_kicked_wall = Vector3.ZERO
 	var jumping: bool = on_floor and Input.is_action_just_pressed("jump")
 	var direction: Vector3 = PlayerMotion.wish_direction(input, yaw)
 	var horizontal: Vector3 = Vector3(velocity.x, 0.0, velocity.z)
@@ -131,8 +140,17 @@ func _physics_process(delta: float) -> void:
 		horizontal = PlayerMotion.ground_velocity(horizontal, direction, _target_speed(), settings, delta)
 	else:
 		horizontal = PlayerMotion.air_velocity(horizontal, direction, settings, delta)
+	var wall_jumping: bool = false
+	if not on_floor and Input.is_action_just_pressed("jump") and skill == Skill.Id.WALL_JUMP:
+		var wall: Vector3 = _kickable_wall()
+		if not wall.is_zero_approx():
+			wall_jumping = true
+			_kicked_wall = wall
+			horizontal = Skill.wall_jump_velocity(horizontal, wall, skill_settings)
 	# 空中で前へ進もうとしているときだけ、よじ登りと壁登りを試す。
-	if not on_floor and input.y < -0.5:
+	if wall_jumping:
+		is_climbing = false
+	elif not on_floor and input.y < -0.5:
 		if _try_start_mantle():
 			_process_mantle(delta)
 			return
@@ -146,6 +164,8 @@ func _physics_process(delta: float) -> void:
 	var half_gravity: float = settings.gravity * delta * 0.5
 	if jumping:
 		velocity.y = PlayerMotion.jump_velocity(settings.jump_height, settings.gravity) - half_gravity
+	elif wall_jumping:
+		velocity.y = PlayerMotion.jump_velocity(skill_settings.wall_jump_height, settings.gravity) - half_gravity
 	elif is_climbing:
 		velocity.y = settings.wall_climb_speed
 	elif not on_floor:
@@ -272,6 +292,28 @@ func _wall_ahead() -> Vector3:
 	if forward.dot(-normal) < WALL_FACING:
 		return Vector3.ZERO
 	return normal
+
+
+## 壁ジャンプで蹴れる壁を、周り8方向で探す。いちばん近い壁の向きを返す。なければゼロを返す。
+## 直前に蹴った壁は、地面に着くまで除く。
+func _kickable_wall() -> Vector3:
+	var best: Vector3 = Vector3.ZERO
+	var best_distance: float = INF
+	var hit: KinematicCollision3D = KinematicCollision3D.new()
+	for i: int in 8:
+		var direction: Vector3 = Vector3.FORWARD.rotated(Vector3.UP, yaw + i * TAU / 8.0)
+		if not test_move(global_transform, direction * skill_settings.wall_jump_reach, hit):
+			continue
+		if hit.get_angle() <= floor_max_angle:
+			continue
+		var normal: Vector3 = Vector3(hit.get_normal().x, 0.0, hit.get_normal().z).normalized()
+		if normal.dot(_kicked_wall) > WALL_SAME:
+			continue
+		var distance: float = hit.get_travel().length()
+		if distance < best_distance:
+			best_distance = distance
+			best = normal
+	return best
 
 
 ## 手の届く高さに縁があり、上に立てる空きがあれば、よじ登りを始めて true を返す。

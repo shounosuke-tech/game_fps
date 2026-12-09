@@ -117,8 +117,14 @@ func _land(hit: Dictionary) -> void:
 	var hitbox: Hitbox = collider as Hitbox
 	var weak: bool = hitbox != null and hitbox.is_weak_point
 	if damaged:
-		var multiplier: float = settings.weak_point_multiplier if weak else 1.0
+		var multiplier: float = 1.0
+		if weak:
+			multiplier = Skill.weak_point_multiplier(
+				settings.weak_point_multiplier, _player.skill, _player.skill_settings
+			)
 		downed = collider.call("take_damage", roundi(settings.damage * multiplier))
+	if downed:
+		_player.heal(Skill.kill_heal(_player.skill, _player.skill_settings))
 	if weak:
 		_headshot_sound.play()
 	if downed:

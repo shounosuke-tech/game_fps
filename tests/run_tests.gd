@@ -35,6 +35,7 @@ func _run() -> void:
 		await _test_speed_limit()
 		await _test_mantle()
 		await _test_wall_climb()
+		await _test_wall_jump()
 	_test_pitch()
 	await _test_lean()
 	Engine.physics_ticks_per_second = 60
@@ -48,6 +49,7 @@ func _run() -> void:
 	await _test_enemy()
 	await _test_melee_enemy()
 	await _test_pickups()
+	await _test_skills()
 	# 音の再生中に終了するとエラーになるため、片付けて音声処理を待つ。
 	_player.queue_free()
 	for child: Node in root.get_children():
@@ -145,6 +147,112 @@ func _test_wall_climb() -> void:
 	var height: float = 2.7
 	_check("走ってジャンプを押し続けると、壁を駆け上がってよじ登れる (%.1f m)" % height, await _jump_at_wall(height, true, true), _player.global_position)
 	_check("歩きでは壁を駆け上がれない", not await _jump_at_wall(height, false, true, 0.5), _player.global_position)
+
+
+## 空中で壁の近くにいる状態を作り、ジャンプを押す。押す直前と直後の速度を返す。
+func _kick_off_wall(skill: Skill.Id) -> Array[Vector3]:
+	var floor_box: StaticBody3D = _spawn_box(Vector3(0, -0.25, 0), Vector3(20, 0.5, 20))
+	var wall: StaticBody3D = _spawn_box(Vector3(-1.25, 3, 0), Vector3(0.5, 6, 6))
+	_player.skill = skill
+	await _place(FAR + Vector3(-0.4, 0.05, 0))
+	Input.action_press("jump")
+	await physics_frame
+	await physics_frame
+	Input.action_release("jump")
+	await _seconds(0.15)
+	var before: Vector3 = _player.velocity
+	Input.action_press("jump")
+	await physics_frame
+	await physics_frame
+	var kick: Vector3 = _player.velocity
+	Input.action_release("jump")
+	await _seconds(1.0)
+	floor_box.queue_free()
+	wall.queue_free()
+	_player.skill = Skill.Id.NONE
+	await _seconds(0.1)
+	return [before, kick]
+
+
+## 部屋6の縦穴と同じ形 (幅 1.9 m の壁の間、奥に高さ 3.4 m の台) で、台へ進みながら、頂点の近くでジャンプを押す。
+## 台の上に立てたら true を返す。
+func _climb_shaft(skill: Skill.Id) -> bool:
+	var floor_box: StaticBody3D = _spawn_box(Vector3(0, -0.25, 0), Vector3(20, 0.5, 20))
+	var west: StaticBody3D = _spawn_box(Vector3(-1.2, 3.5, -2), Vector3(0.5, 7, 12))
+	var flat: StaticBody3D = _spawn_box(Vector3(1.05, 2, 0), Vector3(0.2, 4, 4))
+	var block: StaticBody3D = _spawn_box(Vector3(0.3, 1.7, -4.25), Vector3(2.5, 3.4, 4.5))
+	_player.skill = skill
+	await _place(FAR + Vector3(-0.4, 0.05, 1.0))
+	var jumps: int = 0
+	for i: int in 5 * Engine.physics_ticks_per_second:
+		var height: float = _player.global_position.y
+		if height > 3.3 and _player.is_on_floor():
+			break
+		# 頂点の近くで、次のジャンプを押す。台に届く高さまで来たら、もう跳ばない。
+		if jumps < 8 and height < 2.9 and (_player.is_on_floor() or _player.velocity.y < 1.0) and not Input.is_action_pressed("jump"):
+			Input.action_press("jump")
+			jumps += 1
+		elif Input.is_action_pressed("jump"):
+			Input.action_release("jump")
+		Input.action_press("move_forward")
+		await physics_frame
+	for action: String in ["move_forward", "jump"]:
+		Input.action_release(action)
+	# 落ち着いてから、台の上に立っているかを見る。
+	await _seconds(0.5)
+	var on_top: bool = _player.is_on_floor() and absf(_player.global_position.y - 3.4) < 0.05 and _player.global_position.z < FAR.z - 1.7
+	for body: StaticBody3D in [floor_box, west, flat, block]:
+		body.queue_free()
+	_player.skill = Skill.Id.NONE
+	await _seconds(0.1)
+	return on_top
+
+
+func _test_wall_jump() -> void:
+	var kick: Vector3 = (await _kick_off_wall(Skill.Id.WALL_JUMP))[1]
+	var push: float = _player.skill_settings.wall_jump_push_speed
+	_check("壁ジャンプ: 空中で壁の近くで跳ぶと、壁から離れて上へ跳ぶ", kick.x > push * 0.9 and kick.y > 3.0, kick)
+	var plain: Array[Vector3] = await _kick_off_wall(Skill.Id.NONE)
+	_check("スキルがなければ、空中では跳べない", absf(plain[1].x) < 0.1 and plain[1].y < plain[0].y, plain)
+	var climbed: bool = await _climb_shaft(Skill.Id.WALL_JUMP)
+	_check("壁ジャンプがあれば、部屋6の縦穴から台に上がれる", climbed, _player.global_position)
+	_check("壁ジャンプがなければ、部屋6の台には上がれない", not await _climb_shaft(Skill.Id.NONE), _player.global_position)
+	_check("壁登りだけでは、部屋6の台 (3.4 m) には上がれない", not await _jump_at_wall(3.4, true, true), _player.global_position)
+
+
+func _test_skills() -> void:
+	var skill_settings: SkillSettings = _player.skill_settings
+	_check("弱点ダメージ増加は、弱点の倍率に重ねて掛ける", is_equal_approx(Skill.weak_point_multiplier(1.5, Skill.Id.WEAK_POINT, skill_settings), 1.5 * skill_settings.weak_point_bonus) and is_equal_approx(Skill.weak_point_multiplier(1.5, Skill.Id.NONE, skill_settings), 1.5), Skill.weak_point_multiplier(1.5, Skill.Id.WEAK_POINT, skill_settings))
+	_check("倒すと回復は、持っているときだけ", Skill.kill_heal(Skill.Id.KILL_HEAL, skill_settings) == skill_settings.kill_heal and Skill.kill_heal(Skill.Id.WALL_JUMP, skill_settings) == 0, "")
+	var along: Vector3 = Skill.wall_jump_velocity(Vector3(-3, 0, -2), Vector3(1, 0, 0), skill_settings)
+	_check("壁ジャンプは、壁へ向かう勢いを消し、壁に沿う勢いは残す", along.is_equal_approx(Vector3(skill_settings.wall_jump_push_speed, 0, -2)), along)
+
+	var weapon: Weapon = _player.get_node("Camera/Weapon") as Weapon
+	await _place(Vector3(0, 0.05, 6))
+	var enemy: Enemy = _spawn_enemy(Vector3(0, 0, 2))
+	enemy.set_physics_process(false)
+	_player.skill = Skill.Id.WEAK_POINT
+	weapon.state.ammo = weapon.settings.magazine_size
+	_player.pitch = atan2(1.7 - 1.6, 4.0)
+	await _seconds(0.6)
+	_click()
+	await _seconds(0.2)
+	var expected: int = roundi(weapon.settings.damage * weapon.settings.weak_point_multiplier * skill_settings.weak_point_bonus)
+	var dealt: int = enemy.settings.max_health - enemy.health
+	_check("弱点ダメージ増加を持つと、頭への威力が上がる", dealt == expected, [dealt, expected])
+
+	_player.skill = Skill.Id.KILL_HEAL
+	_player.health = 50
+	enemy.health = 1
+	_player.pitch = atan2(0.8 - 1.6, 4.0)
+	await _seconds(0.6)
+	_click()
+	await _seconds(0.2)
+	_check("倒すと回復を持つと、敵を倒したときに回復する", enemy.health == 0 and _player.health == 50 + skill_settings.kill_heal, _player.health)
+	_player.skill = Skill.Id.NONE
+	_player.health = _player.settings.max_health
+	_player.pitch = 0.0
+	await _clear_enemy(enemy)
 
 
 func _test_ads() -> void:
@@ -1040,7 +1148,7 @@ func _test_stage_flow() -> void:
 	_check("時間の表示", ResultScreen.format_time(75.46) == "1:15.4", ResultScreen.format_time(75.46))
 	for locale: String in ["ja", "en"]:
 		TranslationServer.set_locale(locale)
-		for key: String in ["RESULT_DEATH", "RESULT_CLEAR", "RESULT_TIME", "HINT_RETRY", "HINT_AGAIN", "HINT_EXIT_CLOSED", "HINT_DOOR_ENEMIES", "HINT_DOOR_TARGETS", "HINT_JUMP", "HINT_CROUCH", "HINT_SLIDE", "HINT_SHOOT", "HINT_WEAK_POINT", "PAUSE_TITLE", "PAUSE_RESUME", "PAUSE_SETTINGS", "SETTINGS_TITLE", "SETTINGS_MOUSE", "SETTINGS_RESET", "SETTINGS_BACK", "SETTINGS_PRESS", "SETTINGS_WAITING", "SETTINGS_SWAPPED", "MOUSE_BUTTON_1", "MOUSE_BUTTON_2", "MOUSE_BUTTON_3", "MOUSE_BUTTON_8", "MOUSE_BUTTON_9"] + UserSettings.ACTIONS.map(func(action: StringName) -> String: return "ACTION_" + String(action).to_upper()):
+		for key: String in ["RESULT_DEATH", "RESULT_CLEAR", "RESULT_TIME", "HINT_RETRY", "HINT_AGAIN", "HINT_EXIT_CLOSED", "HINT_DOOR_ENEMIES", "HINT_DOOR_TARGETS", "HINT_JUMP", "HINT_CROUCH", "HINT_SLIDE", "HINT_SHOOT", "HINT_WEAK_POINT", "PAUSE_TITLE", "PAUSE_RESUME", "PAUSE_SETTINGS", "SETTINGS_TITLE", "SETTINGS_MOUSE", "SETTINGS_RESET", "SETTINGS_BACK", "SETTINGS_PRESS", "SETTINGS_WAITING", "SETTINGS_SWAPPED", "MOUSE_BUTTON_1", "MOUSE_BUTTON_2", "MOUSE_BUTTON_3", "MOUSE_BUTTON_8", "MOUSE_BUTTON_9", "HINT_DOOR_SKILL", "SKILL_WALL_JUMP", "SKILL_WALL_JUMP_HINT", "SKILL_WALL_JUMP_GOT", "SKILL_WEAK_POINT", "SKILL_WEAK_POINT_HINT", "SKILL_WEAK_POINT_GOT", "SKILL_KILL_HEAL", "SKILL_KILL_HEAL_HINT", "SKILL_KILL_HEAL_GOT"] + UserSettings.ACTIONS.map(func(action: StringName) -> String: return "ACTION_" + String(action).to_upper()):
 			if tr(key) == key:
 				_check("翻訳がある", false, [locale, key])
 	current_scene.queue_free()
@@ -1229,8 +1337,40 @@ func _test_stage_01() -> void:
 	await _walk_to(27.5, -48.2)
 	await _walk_to(34, -54.5)
 	_check("部屋5に着く", await _walk_to(43, -54.5), player.global_position)
+
+	# 部屋5: スキルを選ぶまで、部屋6への扉は開かない。
+	await _walk_to(50.5, -54.5)
+	await _walk_to(50.5, -71.2)
+	var skill_door: StageDoor = stage.get_node("Room6Stage/Door") as StageDoor
+	_check("スキルを選ぶまで、部屋6への扉は閉じている", not skill_door.is_open and hint.text == tr("HINT_DOOR_SKILL"), hint.text)
+	await _walk_to(50.5, -54.5)
+	await _walk_to(45, -54.4)
+	await _seconds(0.6)
+	_check("台に近づくと、スキルの説明と選ぶキーが出る", hint.text.begins_with(tr("SKILL_WEAK_POINT")) and hint.text.contains("F"), hint.text)
+	await _press_key(KEY_F)
+	await _seconds(0.1)
+	var choice: Node = stage.get_node("Room5Mirrors/SkillChoice")
+	_check("調べるキーでスキルを選び、台はすべて消える", player.skill == Skill.Id.WEAK_POINT and (choice as SkillChoice).altars().is_empty(), [player.skill, (choice as SkillChoice).altars().size()])
+	_check("選んだスキルを知らせる", hint.text == tr("SKILL_WEAK_POINT_GOT"), hint.text)
+	_check("スキルを選ぶと、部屋6への扉が開く", skill_door.is_open, "")
+	await _press_key(KEY_F)
+	_check("選び直すことはできない", player.skill == Skill.Id.WEAK_POINT, player.skill)
 	await _walk_to(50.5, -54.5)
 	_check("部屋6に着く", await _walk_to(50.5, -74), player.global_position)
+
+	# 部屋6で倒れても、選んだスキルは残り、部屋6の入口から再開する。
+	await _seconds(0.3)
+	old_id = current_scene.get_instance_id()
+	player.take_damage(1000)
+	await _seconds(0.6)
+	_click()
+	await _wait_restart(old_id, 3.0)
+	await _seconds(0.3)
+	stage = current_scene.get_node("World/Stage")
+	player = _stage_player()
+	hint = current_scene.get_node("HintLayer/Label") as Label
+	_check("部屋6で倒れると、部屋6の入口から再開する", Vector2(player.global_position.x - 50.5, player.global_position.z + 73.75).length() < 0.5, player.global_position)
+	_check("再開しても、選んだスキルは残る", player.skill == Skill.Id.WEAK_POINT and not stage.get_node("Room5Mirrors").has_node("SkillChoice"), player.skill)
 
 	# 部屋6: 敵が坂を使って舞台から下りてこられるか。
 	var map: RID = root.world_3d.navigation_map
@@ -1241,7 +1381,8 @@ func _test_stage_01() -> void:
 				_check("敵がプレイヤーの所まで来られる", false, node.name)
 	await _defeat(stage.get_node("Room6Stage"))
 	await _walk_to(50.5, -82)
-	await _walk_to(40.5, -82)
+	await _walk_to(43.5, -83.3)
+	await _walk_to(40.5, -83.3)
 	await _walk_to(40.5, -89.5)
 	await _walk_to(50.5, -90)
 	var result: ResultScreen = current_scene.get_node("ResultScreen") as ResultScreen

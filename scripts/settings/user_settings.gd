@@ -8,7 +8,7 @@ const DEFAULT_PATH: String = "user://settings.cfg"
 const ACTIONS: Array[StringName] = [
 	&"move_forward", &"move_back", &"move_left", &"move_right",
 	&"jump", &"sprint", &"crouch", &"shoot", &"aim", &"reload",
-	&"lean_left", &"lean_right",
+	&"lean_left", &"lean_right", &"interact",
 ]
 const FIXED_KEYS: Array[Key] = [KEY_ESCAPE]
 ## 割り当てられるマウスボタン。ホイールは押しっぱなしにできないので除く。

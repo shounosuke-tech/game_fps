@@ -1,0 +1,47 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/skill/skill_altar.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/stage/hint_zone.gd" id="2"]
+
+[sub_resource type="StandardMaterial3D" id="stone"]
+albedo_color = Color(0.329, 0.29, 0.471, 1)
+specular_mode = 2
+
+[sub_resource type="BoxMesh" id="mesh"]
+material = SubResource("stone")
+size = Vector3(0.7, 0.9, 0.7)
+
+[sub_resource type="BoxShape3D" id="body"]
+size = Vector3(0.7, 0.9, 0.7)
+
+[sub_resource type="BoxShape3D" id="zone"]
+size = Vector3(2, 2.5, 2.4)
+
+[node name="SkillAltar" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Pedestal" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="Pedestal"]
+mesh = SubResource("mesh")
+
+[node name="Shape" type="CollisionShape3D" parent="Pedestal"]
+shape = SubResource("body")
+
+[node name="Icon" type="Sprite3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.35, 0)
+pixel_size = 0.03
+billboard = 2
+alpha_cut = 1
+texture_filter = 0
+
+[node name="Zone" type="Area3D" parent="." groups=["hint_zones"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, -0.7)
+collision_layer = 0
+collision_mask = 4
+script = ExtResource("2")
+hold = true
+
+[node name="Shape" type="CollisionShape3D" parent="Zone"]
+shape = SubResource("zone")

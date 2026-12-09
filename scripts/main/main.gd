@@ -12,6 +12,8 @@ static var _checkpoint_time: float = 0.0
 ## 扉を開けた時点の予備の弾と、それまでに拾った物 (このノードからの相対パス)。
 static var _checkpoint_reserve: int = 0
 static var _checkpoint_taken: Array[NodePath] = []
+## 扉を開けた時点で持っていたスキル。
+static var _checkpoint_skill: Skill.Id = Skill.Id.NONE
 
 @export var settings: StageSettings
 
@@ -50,6 +52,8 @@ func _ready() -> void:
 	for pickup: Node in get_tree().get_nodes_in_group("pickups"):
 		if not pickup.is_queued_for_deletion():
 			(pickup as ItemPickup).taken.connect(_on_pickup_taken.bind(get_path_to(pickup)))
+	for choice: SkillChoice in find_children("*", "SkillChoice", true, false):
+		choice.chosen.connect(_on_skill_chosen)
 	for door: Node in get_tree().get_nodes_in_group("stage_doors"):
 		(door as StageDoor).opened.connect(_on_door_opened.bind(door))
 	for node: Node in get_tree().get_nodes_in_group("enemies"):
@@ -134,6 +138,11 @@ func _on_door_opened(door: StageDoor) -> void:
 	_checkpoint_armed = _player.weapon.equipped
 	_checkpoint_reserve = _player.weapon.state.reserve
 	_checkpoint_taken = _taken.duplicate()
+	_checkpoint_skill = _player.skill
+
+
+func _on_skill_chosen() -> void:
+	_show_hint(Skill.name_key(_player.skill) + "_GOT")
 
 
 func _on_pickup_taken(path: NodePath) -> void:
@@ -157,6 +166,7 @@ func _clear_checkpoint() -> void:
 	_checkpoint_time = 0.0
 	_checkpoint_reserve = 0
 	_checkpoint_taken = []
+	_checkpoint_skill = Skill.Id.NONE
 
 
 ## 開けた扉を開いた状態にし、最後の扉の先から始める。時間は倒れた時点から続ける。
@@ -176,6 +186,7 @@ func _resume_from_checkpoint() -> void:
 	_taken = _checkpoint_taken.duplicate()
 	var weapon: Weapon = _player.weapon
 	weapon.state.reserve = maxi(_checkpoint_reserve, weapon.settings.start_reserve)
+	_player.skill = _checkpoint_skill
 	if _checkpoint_armed:
 		for pickup: Node in find_children("*", "WeaponPickup", true, false):
 			pickup.queue_free()
