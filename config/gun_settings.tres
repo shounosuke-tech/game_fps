@@ -14,3 +14,7 @@ fire_buffer_time = 0.12
 recoil_angle = 2.5
 recoil_recovery_time = 0.07
 gun_kick = 14.0
+ads_zoom = 1.5
+ads_time = 0.12
+ads_recoil_multiplier = 0.5
+ads_gun_raise = 20.0

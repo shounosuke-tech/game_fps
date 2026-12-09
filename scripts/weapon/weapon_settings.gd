@@ -25,3 +25,13 @@ extends Resource
 @export_range(0.01, 0.5, 0.01) var recoil_recovery_time: float = 0.07
 ## 撃ったときに手元の銃が動く量 (ドット)
 @export_range(0.0, 40.0, 1.0) var gun_kick: float = 14.0
+
+@export_group("のぞき込み (ADS)")
+## のぞき込んだときの拡大率。1.5 なら、見える物が 1.5 倍の大きさになる。マウス感度も同じ割合で下げる
+@export_range(1.0, 4.0, 0.05) var ads_zoom: float = 1.5
+## のぞき込む、戻すにかかる時間 (秒)
+@export_range(0.01, 0.5, 0.01) var ads_time: float = 0.12
+## のぞき込んでいる間の反動の倍率。小さいほど反動が軽い
+@export_range(0.0, 1.0, 0.05) var ads_recoil_multiplier: float = 0.5
+## のぞき込んだとき、手元の銃を持ち上げる量 (ドット)
+@export_range(0.0, 100.0, 1.0) var ads_gun_raise: float = 20.0

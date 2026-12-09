@@ -141,7 +141,7 @@ func _build_keys_page() -> VBoxContainer:
 	grid.columns = 4
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 2)
+	grid.add_theme_constant_override("v_separation", 1)
 	for action: StringName in UserSettings.ACTIONS:
 		grid.add_child(_label(_action_key(action)))
 		var button: Button = Button.new()
@@ -205,7 +205,7 @@ func _page() -> VBoxContainer:
 	var page: VBoxContainer = VBoxContainer.new()
 	page.set_anchors_preset(Control.PRESET_FULL_RECT)
 	page.alignment = BoxContainer.ALIGNMENT_CENTER
-	page.add_theme_constant_override("separation", 6)
+	page.add_theme_constant_override("separation", 4)
 	return page
 
 

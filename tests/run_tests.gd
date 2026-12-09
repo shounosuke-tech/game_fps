@@ -33,11 +33,15 @@ func _run() -> void:
 		await _test_air_strafe()
 		await _test_slide()
 		await _test_speed_limit()
+		await _test_mantle()
+		await _test_wall_climb()
 	_test_pitch()
+	await _test_lean()
 	Engine.physics_ticks_per_second = 60
 	print("--- 射撃")
 	_test_weapon_state()
 	await _test_shooting()
+	await _test_ads()
 	print("--- 敵")
 	_test_enemy_brain()
 	await _test_headshot()
@@ -76,7 +80,7 @@ func _seconds(duration: float) -> void:
 
 
 func _place(position: Vector3, yaw: float = 0.0) -> void:
-	for action: String in ["move_forward", "move_back", "move_left", "move_right", "jump", "sprint", "crouch"]:
+	for action: String in ["move_forward", "move_back", "move_left", "move_right", "jump", "sprint", "crouch", "aim", "lean_left", "lean_right"]:
 		Input.action_release(action)
 	_player.global_position = position
 	_player.velocity = Vector3.ZERO
@@ -84,6 +88,140 @@ func _place(position: Vector3, yaw: float = 0.0) -> void:
 	_player.reset_physics_interpolation()
 	await _seconds(0.5)
 
+
+## テスト用の部屋から離れた場所に、一時的な箱を置く。
+const FAR: Vector3 = Vector3(200, 0, 0)
+
+
+func _spawn_box(center: Vector3, size: Vector3) -> StaticBody3D:
+	var body: StaticBody3D = StaticBody3D.new()
+	var shape: CollisionShape3D = CollisionShape3D.new()
+	var box: BoxShape3D = BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	body.add_child(shape)
+	body.position = FAR + center
+	root.add_child(body)
+	return body
+
+
+## 高さ height の壁へ向かい、壁の手前 gap (m) でジャンプする。登り切れたら true を返す。
+func _jump_at_wall(height: float, sprint: bool, hold_jump: bool, gap: float = 1.0) -> bool:
+	# 登った後も前へ進み続けるので、奥行きのある台にする。
+	var floor_box: StaticBody3D = _spawn_box(Vector3(0, -0.25, 0), Vector3(40, 0.5, 40))
+	var wall: StaticBody3D = _spawn_box(Vector3(0, height * 0.5, -9), Vector3(4, height, 10))
+	await _place(FAR + Vector3(0, 0.05, 3))
+	Input.action_press("move_forward")
+	if sprint:
+		Input.action_press("sprint")
+	var face: float = FAR.z - 4.0
+	for i: int in 3 * Engine.physics_ticks_per_second:
+		if _player.global_position.z - 0.35 - face <= gap:
+			break
+		await physics_frame
+	Input.action_press("jump")
+	if not hold_jump:
+		await physics_frame
+		await physics_frame
+		Input.action_release("jump")
+	await _seconds(1.5)
+	var on_top: bool = _player.is_on_floor() and absf(_player.global_position.y - height) < 0.1 and _player.global_position.z < face
+	for action: String in ["move_forward", "sprint", "jump"]:
+		Input.action_release(action)
+	floor_box.queue_free()
+	wall.queue_free()
+	await _seconds(0.1)
+	return on_top
+
+
+func _test_mantle() -> void:
+	var reach: float = _player.settings.jump_height + _player.settings.mantle_reach
+	_check("跳んで縁に手が届けば、よじ登れる (高さ %.1f m)" % (reach - 0.2), await _jump_at_wall(reach - 0.2, false, false), _player.global_position)
+	_check("手が届かない高さ (%.1f m) には登れない" % (reach + 0.3), not await _jump_at_wall(reach + 0.3, false, false), _player.global_position)
+
+
+func _test_wall_climb() -> void:
+	var height: float = 2.7
+	_check("走ってジャンプを押し続けると、壁を駆け上がってよじ登れる (%.1f m)" % height, await _jump_at_wall(height, true, true), _player.global_position)
+	_check("歩きでは壁を駆け上がれない", not await _jump_at_wall(height, false, true, 0.5), _player.global_position)
+
+
+func _test_ads() -> void:
+	var weapon: Weapon = _player.get_node("Camera/Weapon") as Weapon
+	var camera: Camera3D = _player.get_node("Camera") as Camera3D
+	var gun: Node2D = weapon.get_node("View/Gun") as Node2D
+	await _place(Vector3(0, 0.05, 6))
+	var base_fov: float = camera.fov
+	var gun_y: float = gun.position.y
+	var yaw: float = _player.yaw
+	_player.look(Vector2(100, 0))
+	var normal_turn: float = absf(angle_difference(yaw, _player.yaw))
+	var normal_recoil: float = await _recoil_of_one_shot(weapon)
+	Input.action_press("aim")
+	await _seconds(0.3)
+	var zoom: float = weapon.settings.ads_zoom
+	var expected_fov: float = rad_to_deg(2.0 * atan(tan(deg_to_rad(base_fov) * 0.5) / zoom))
+	_check("右クリックの間は拡大する", absf(camera.fov - expected_fov) < 0.5, [camera.fov, expected_fov])
+	_check("のぞき込むと銃が持ち上がる", is_equal_approx(gun_y - gun.position.y, weapon.settings.ads_gun_raise), gun.position.y)
+	yaw = _player.yaw
+	_player.look(Vector2(100, 0))
+	var aim_turn: float = absf(angle_difference(yaw, _player.yaw))
+	_check("のぞき込むと、拡大した分だけ視点の回りが遅い", absf(aim_turn * zoom - normal_turn) < 0.001, [normal_turn, aim_turn])
+	var aim_recoil: float = await _recoil_of_one_shot(weapon)
+	_check("のぞき込むと反動が小さい", absf(aim_recoil / normal_recoil - weapon.settings.ads_recoil_multiplier) < 0.1, [normal_recoil, aim_recoil])
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	await _seconds(0.5)
+	_check("のぞき込むと走れない", absf(_speed() - _player.settings.aim_speed) < 0.05, _speed())
+	Input.action_press("crouch")
+	await _seconds(0.2)
+	_check("のぞき込むと滑れない", not _player.is_sliding, _player.is_sliding)
+	Input.action_release("crouch")
+	Input.action_release("aim")
+	Input.action_release("sprint")
+	Input.action_release("move_forward")
+	await _seconds(0.3)
+	_check("右クリックを離すと元に戻る", is_equal_approx(camera.fov, base_fov) and is_equal_approx(gun.position.y, gun_y), camera.fov)
+	weapon.state = WeaponState.new(weapon.settings)
+	await _seconds(0.5)
+
+
+## 1発撃ち、跳ね上がった視点の大きさを返す。
+func _recoil_of_one_shot(weapon: Weapon) -> float:
+	await _seconds(0.6)
+	_click()
+	var peak: float = 0.0
+	for i: int in 6:
+		await physics_frame
+		peak = maxf(peak, float(_player.get("_recoil")))
+	return peak
+
+
+func _test_lean() -> void:
+	await _place(Vector3(0, 0.05, 6))
+	var camera: Camera3D = _player.get_node("Camera") as Camera3D
+	var distance: float = _player.settings.lean_distance
+	Input.action_press("lean_left")
+	await _seconds(0.3)
+	var offset: Vector3 = _player.eye_position() - _player.global_position
+	_check("Q で左へ傾き、目が横へずれる", absf(offset.x + distance) < 0.01 and absf(camera.global_position.x + distance) < 0.01, offset)
+	_check("傾くと視点も傾く", camera.global_rotation.z > 0.05, camera.global_rotation.z)
+	_check("傾けた頭も敵の狙う位置になる", _player.aim_points().size() == 4, _player.aim_points().size())
+	Input.action_release("lean_left")
+	await _seconds(0.3)
+	_check("離すとまっすぐに戻る", absf(_player.eye_position().x) < 0.01 and absf(camera.global_rotation.z) < 0.01, _player.eye_position())
+	# 右すぐに壁があると、壁の手前で止まる。
+	var floor_box: StaticBody3D = _spawn_box(Vector3(0, -0.25, 0), Vector3(20, 0.5, 20))
+	var wall: StaticBody3D = _spawn_box(Vector3(0.9, 1.5, 0), Vector3(1, 3, 4))
+	await _place(FAR + Vector3(0, 0.05, 0))
+	Input.action_press("lean_right")
+	await _seconds(0.3)
+	var room: float = _player.eye_position().x - FAR.x
+	_check("壁があると、壁の手前までしか傾かない", room > 0.0 and room <= 0.4 - 0.15 + 0.01 and room < distance, room)
+	Input.action_release("lean_right")
+	floor_box.queue_free()
+	wall.queue_free()
+	await _seconds(0.3)
 
 func _speed() -> float:
 	return Vector2(_player.velocity.x, _player.velocity.z).length()

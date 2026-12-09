@@ -70,7 +70,9 @@ func _process(delta: float) -> void:
 	_light.visible = _flash.visible
 	# リロード中は銃を画面の下へ下げ、終わりに戻す。
 	var drop: float = minf(sin(state.reload_progress() * PI) * 2.0, 1.0) * RELOAD_DROP
-	_gun.position = (_gun_rest + Vector2(0.0, _kick + drop)).round()
+	# のぞき込んでいる間は、銃を画面の中央寄りへ持ち上げる。
+	var raise: float = settings.ads_gun_raise * _player.aim_amount
+	_gun.position = (_gun_rest + Vector2(0.0, _kick + drop - raise)).round()
 
 
 func equip() -> void:
@@ -98,10 +100,12 @@ func _fire() -> void:
 	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
 
 	_shoot_sound.play()
-	_kick = settings.gun_kick
+	# のぞき込んでいる間は、反動も銃の跳ね上がりも小さい。
+	var steady: float = lerpf(1.0, settings.ads_recoil_multiplier, _player.aim_amount)
+	_kick = settings.gun_kick * steady
 	_flash_left = FLASH_TIME
 	_flash.rotation = (randi() % 4) * PI / 2.0
-	_player.add_recoil(settings.recoil_angle, settings.recoil_recovery_time)
+	_player.add_recoil(settings.recoil_angle * steady, settings.recoil_recovery_time)
 	if not hit.is_empty():
 		_land(hit)
 

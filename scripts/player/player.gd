@@ -14,6 +14,18 @@ const DOWN_EYE_HEIGHT: float = 0.3
 const DOWN_ROLL: float = 0.6
 const DOWN_TIME: float = 0.35
 
+## 前の壁を探す距離 (m)。壁登りとよじ登りは、壁がこの距離まで近づくと始まる。
+const WALL_PROBE: float = 0.3
+## 壁の正面を向いているとみなす、向きの一致度 (cos)。0.7 は約 45 度以内。
+const WALL_FACING: float = 0.7
+## よじ登るとき、縁の上にこの奥行き (m) の空きが要る。
+const MANTLE_DEPTH: float = 0.3
+## よじ登りのうち、真上へ上がる時間の割合。残りで前へ進む。
+const MANTLE_RISE_SHARE: float = 0.6
+## リーンで目を横へずらすとき、壁との間に残す半径 (m)。
+const LEAN_CLEARANCE: float = 0.15
+const WORLD_MASK: int = 0b1
+
 @export var settings: PlayerSettings
 
 var yaw: float = 0.0
@@ -21,6 +33,12 @@ var pitch: float = 0.0
 var health: int
 var is_crouching: bool = false
 var is_sliding: bool = false
+## 壁を駆け上がっている間 true。
+var is_climbing: bool = false
+## 右クリックでのぞき込んでいる間 true。
+var is_aiming: bool = false
+## のぞき込みの度合い (0〜1)。画面の拡大や銃の位置に使い、なめらかに変わる。
+var aim_amount: float = 0.0
 
 var _slide_boost_wait: float = 0.0
 
@@ -33,6 +51,19 @@ var _recoil: float = 0.0
 var _roll: float = 0.0
 var _recoil_recovery_time: float = 0.1
 
+## よじ登りの残り時間 (秒)、始めた位置、上がる量、進む量。
+var _mantle_left: float = 0.0
+var _mantle_from: Vector3
+var _mantle_rise: Vector3
+var _mantle_ahead: Vector3
+## 地面に着くまでに、壁登りをもう一度できるか。
+var _climb_available: bool = true
+var _climb_left: float = 0.0
+## リーンで目が横へずれている量 (m)。右が正。
+var _lean: float = 0.0
+var _previous_lean: float = 0.0
+var _lean_query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
+
 @onready var weapon: Weapon = $Camera/Weapon
 @onready var _camera: Camera3D = $Camera
 @onready var _hurt_sound: AudioStreamPlayer = $HurtSound
@@ -40,6 +71,7 @@ var _recoil_recovery_time: float = 0.1
 @onready var _shape: CylinderShape3D = _collision.shape as CylinderShape3D
 @onready var _stand_height: float = _shape.height
 @onready var _stand_eye_height: float = _camera.position.y
+@onready var _base_fov: float = _camera.fov
 
 
 func _ready() -> void:
@@ -50,6 +82,10 @@ func _ready() -> void:
 	_previous_eye_height = _eye_height
 	# 位置は描画時に補間し、向きはマウス入力を即座に反映するため、カメラを体から切り離す。
 	_camera.top_level = true
+	var sphere: SphereShape3D = SphereShape3D.new()
+	sphere.radius = LEAN_CLEARANCE
+	_lean_query.shape = sphere
+	_lean_query.collision_mask = WORLD_MASK
 	_update_camera()
 
 
@@ -62,6 +98,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	_recoil *= exp(-delta / _recoil_recovery_time)
+	aim_amount = move_toward(aim_amount, 1.0 if is_aiming else 0.0, delta / weapon.settings.ads_time)
 	if health <= 0:
 		_roll = move_toward(_roll, DOWN_ROLL, DOWN_ROLL / DOWN_TIME * delta)
 	_update_camera()
@@ -72,8 +109,16 @@ func _physics_process(delta: float) -> void:
 		_process_down(delta)
 		return
 	_update_crouch(delta)
+	is_aiming = Input.is_action_pressed("aim") and weapon.equipped and _mantle_left <= 0.0
+	_update_lean(delta)
+	if _mantle_left > 0.0:
+		_process_mantle(delta)
+		return
 	var input: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var on_floor: bool = is_on_floor()
+	if on_floor:
+		_climb_available = true
+		is_climbing = false
 	var jumping: bool = on_floor and Input.is_action_just_pressed("jump")
 	var direction: Vector3 = PlayerMotion.wish_direction(input, yaw)
 	var horizontal: Vector3 = Vector3(velocity.x, 0.0, velocity.z)
@@ -86,6 +131,14 @@ func _physics_process(delta: float) -> void:
 		horizontal = PlayerMotion.ground_velocity(horizontal, direction, _target_speed(), settings, delta)
 	else:
 		horizontal = PlayerMotion.air_velocity(horizontal, direction, settings, delta)
+	# 空中で前へ進もうとしているときだけ、よじ登りと壁登りを試す。
+	if not on_floor and input.y < -0.5:
+		if _try_start_mantle():
+			_process_mantle(delta)
+			return
+		horizontal = _update_wall_climb(horizontal, delta)
+	else:
+		is_climbing = false
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
 
@@ -93,6 +146,8 @@ func _physics_process(delta: float) -> void:
 	var half_gravity: float = settings.gravity * delta * 0.5
 	if jumping:
 		velocity.y = PlayerMotion.jump_velocity(settings.jump_height, settings.gravity) - half_gravity
+	elif is_climbing:
+		velocity.y = settings.wall_climb_speed
 	elif not on_floor:
 		velocity.y -= half_gravity
 
@@ -106,14 +161,16 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if grounded and not is_on_floor():
 		_try_step_down(horizontal)
-	if not is_on_floor():
+	if not is_on_floor() and not is_climbing:
 		velocity.y -= half_gravity
 	_update_eye(start, step_up.y > 0.0, on_floor and is_on_floor(), delta)
 
 
 ## マウスの移動量だけ視点を回す。感度は、基本値にプレイヤーが設定した倍率を掛けたもの。
 func look(mouse_delta: Vector2) -> void:
-	var radians_per_count: float = deg_to_rad(settings.mouse_sensitivity * UserSettings.mouse_scale)
+	# のぞき込んで拡大している間は、拡大した分だけ回りを遅くし、狙いやすさを保つ。
+	var zoom: float = lerpf(1.0, weapon.settings.ads_zoom, aim_amount)
+	var radians_per_count: float = deg_to_rad(settings.mouse_sensitivity * UserSettings.mouse_scale) / zoom
 	var limit: float = deg_to_rad(settings.max_pitch)
 	yaw = wrapf(yaw - mouse_delta.x * radians_per_count, -PI, PI)
 	pitch = clampf(pitch - mouse_delta.y * radians_per_count, -limit, limit)
@@ -136,25 +193,32 @@ func take_damage(amount: int) -> void:
 
 
 func eye_position() -> Vector3:
-	return global_position + Vector3.UP * _eye_height
+	return global_position + Vector3.UP * _eye_height + _lean_vector(_lean)
 
 
 func body_center() -> Vector3:
 	return _collision.global_position
 
 
-## 敵が狙う位置。体の中心、頭、足元の順。しゃがむと低くなる。
+## 敵が狙う位置。体の中心、頭、足元の順。しゃがむと低くなる。リーン中は、傾けた頭も狙う。
 func aim_points() -> PackedVector3Array:
-	return [
+	var points: PackedVector3Array = [
 		body_center(),
 		global_position + Vector3.UP * (_shape.height - 0.2),
 		global_position + Vector3.UP * 0.25,
 	]
+	if absf(_lean) > 0.05:
+		points.append(eye_position())
+	return points
 
 
 ## 倒れた後。操作を受け付けず、止まって床に落ちる。
 func _process_down(delta: float) -> void:
 	is_sliding = false
+	is_aiming = false
+	is_climbing = false
+	_previous_lean = _lean
+	_lean = move_toward(_lean, 0.0, settings.lean_distance / settings.lean_time * delta)
 	var horizontal: Vector3 = PlayerMotion.ground_velocity(
 		Vector3(velocity.x, 0.0, velocity.z), Vector3.ZERO, 0.0, settings, delta
 	)
@@ -165,9 +229,11 @@ func _process_down(delta: float) -> void:
 
 
 func _target_speed() -> float:
+	var speed: float = settings.sprint_speed if Input.is_action_pressed("sprint") else settings.walk_speed
 	if is_crouching:
-		return settings.crouch_speed
-	return settings.sprint_speed if Input.is_action_pressed("sprint") else settings.walk_speed
+		speed = settings.crouch_speed
+	# のぞき込んでいる間は走れない。
+	return minf(speed, settings.aim_speed) if is_aiming else speed
 
 
 ## スライディングの開始と終了を判定し、開始時の加速を反映した水平速度を返す。
@@ -175,16 +241,115 @@ func _update_slide(horizontal: Vector3, grounded: bool, delta: float) -> Vector3
 	_slide_boost_wait = maxf(_slide_boost_wait - delta, 0.0)
 	var speed: float = horizontal.length()
 	if is_sliding:
-		is_sliding = grounded and is_crouching and speed > settings.slide_end_speed
+		is_sliding = grounded and is_crouching and not is_aiming and speed > settings.slide_end_speed
 		return horizontal
 	# しゃがみキーを押したまま着地した場合も、勢いがあれば滑り始める。
-	if not grounded or not Input.is_action_pressed("crouch") or speed < settings.slide_enter_speed:
+	if not grounded or is_aiming or not Input.is_action_pressed("crouch") or speed < settings.slide_enter_speed:
 		return horizontal
 	is_sliding = true
 	if _slide_boost_wait > 0.0:
 		return horizontal
 	_slide_boost_wait = settings.slide_boost_cooldown
 	return horizontal.normalized() * maxf(speed, settings.slide_speed)
+
+
+## 正面の近くに壁があれば、その壁の向き (水平) を返す。なければゼロを返す。
+func _wall_ahead() -> Vector3:
+	var forward: Vector3 = Vector3.FORWARD.rotated(Vector3.UP, yaw)
+	var hit: KinematicCollision3D = KinematicCollision3D.new()
+	if not test_move(global_transform, forward * WALL_PROBE, hit) or hit.get_angle() <= floor_max_angle:
+		return Vector3.ZERO
+	var normal: Vector3 = Vector3(hit.get_normal().x, 0.0, hit.get_normal().z).normalized()
+	if forward.dot(-normal) < WALL_FACING:
+		return Vector3.ZERO
+	return normal
+
+
+## 手の届く高さに縁があり、上に立てる空きがあれば、よじ登りを始めて true を返す。
+func _try_start_mantle() -> bool:
+	var wall: Vector3 = _wall_ahead()
+	if wall.is_zero_approx():
+		return false
+	# 段差を上る処理と同じく、持ち上げる → 進める → 下ろす、の順に試す。
+	var hit: KinematicCollision3D = KinematicCollision3D.new()
+	var up: Vector3 = Vector3.UP * settings.mantle_reach
+	if test_move(global_transform, up, hit):
+		up = hit.get_travel()
+	var raised: Transform3D = global_transform.translated(up)
+	var ahead: Vector3 = -wall * (WALL_PROBE + MANTLE_DEPTH)
+	if test_move(raised, ahead):
+		return false
+	if not test_move(raised.translated(ahead), -up, hit) or hit.get_angle() > floor_max_angle:
+		return false
+	var height: float = up.y + hit.get_travel().y
+	if height <= settings.max_step_height:
+		return false
+	_mantle_from = global_position
+	_mantle_rise = Vector3.UP * (height + 0.01)
+	_mantle_ahead = ahead
+	_mantle_left = settings.mantle_time
+	is_climbing = false
+	is_sliding = false
+	velocity = Vector3.ZERO
+	return true
+
+
+## よじ登りの途中。操作を受け付けず、決めた道筋で縁の上へ移る。
+func _process_mantle(delta: float) -> void:
+	var start: Vector3 = global_position
+	_mantle_left = maxf(_mantle_left - delta, 0.0)
+	var progress: float = 1.0 - _mantle_left / settings.mantle_time
+	var rise: float = minf(progress / MANTLE_RISE_SHARE, 1.0)
+	var forward: float = clampf((progress - MANTLE_RISE_SHARE) / (1.0 - MANTLE_RISE_SHARE), 0.0, 1.0)
+	global_position = _mantle_from + _mantle_rise * rise + _mantle_ahead * forward
+	velocity = Vector3.ZERO
+	if _mantle_left <= 0.0:
+		move_and_slide()
+		apply_floor_snap()
+	_update_eye(start, false, false, delta)
+
+
+## 走って壁へ向かい、ジャンプを押し続けている間、壁を駆け上がる。地面に着くまで1回だけ。
+func _update_wall_climb(horizontal: Vector3, delta: float) -> Vector3:
+	var wall: Vector3 = _wall_ahead()
+	var holding: bool = Input.is_action_pressed("jump")
+	if is_climbing:
+		_climb_left -= settings.wall_climb_speed * delta
+		if wall.is_zero_approx() or not holding or _climb_left <= 0.0:
+			is_climbing = false
+			velocity.y = minf(velocity.y, 0.0)
+	elif (
+		_climb_available and holding and not wall.is_zero_approx()
+		and horizontal.dot(-wall) >= settings.wall_climb_min_speed
+	):
+		is_climbing = true
+		_climb_available = false
+		_climb_left = settings.wall_climb_height
+	# 登っている間は壁に押し付け、横へ流れないようにする。
+	return -wall if is_climbing else horizontal
+
+
+## Q と E で体を傾け、目を横へずらす。壁があれば、その手前で止める。
+func _update_lean(delta: float) -> void:
+	_previous_lean = _lean
+	var side: float = signf(Input.get_axis("lean_left", "lean_right"))
+	var target: float = side * _lean_room(side)
+	_lean = move_toward(_lean, target, settings.lean_distance / settings.lean_time * delta)
+
+
+## 指定した側 (右が正) へ、目をどこまでずらせるか (m)。
+func _lean_room(side: float) -> float:
+	if side == 0.0:
+		return 0.0
+	_lean_query.transform = Transform3D(Basis.IDENTITY, global_position + Vector3.UP * _eye_height)
+	_lean_query.motion = _lean_vector(side * settings.lean_distance)
+	_lean_query.exclude = [get_rid()]
+	var fraction: float = get_world_3d().direct_space_state.cast_motion(_lean_query)[0]
+	return settings.lean_distance * fraction
+
+
+func _lean_vector(amount: float) -> Vector3:
+	return Vector3.RIGHT.rotated(Vector3.UP, yaw) * amount
 
 
 func _update_crouch(delta: float) -> void:
@@ -262,6 +427,13 @@ func _update_camera() -> void:
 	var eye: float = lerpf(
 		_previous_eye_height, _eye_height, Engine.get_physics_interpolation_fraction()
 	)
-	_camera.global_position = get_global_transform_interpolated().origin + Vector3.UP * eye
+	var lean: float = lerpf(_previous_lean, _lean, Engine.get_physics_interpolation_fraction())
+	_camera.global_position = (
+		get_global_transform_interpolated().origin + Vector3.UP * eye + _lean_vector(lean)
+	)
 	var view_pitch: float = minf(pitch + _recoil, deg_to_rad(settings.max_pitch))
-	_camera.global_rotation = Vector3(view_pitch, yaw, _roll)
+	var lean_roll: float = -lean / settings.lean_distance * deg_to_rad(settings.lean_angle)
+	_camera.global_rotation = Vector3(view_pitch, yaw, _roll + lean_roll)
+	# 拡大率から視野角を求める。視野角の比ではなく、tan の比が見える大きさの比になる。
+	var zoom: float = lerpf(1.0, weapon.settings.ads_zoom, aim_amount)
+	_camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(_base_fov) * 0.5) / zoom))

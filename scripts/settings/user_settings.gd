@@ -7,7 +7,8 @@ const DEFAULT_PATH: String = "user://settings.cfg"
 ## 割り当てを変えられる操作。並びは設定画面の並びになる。pause (Esc) は固定する。
 const ACTIONS: Array[StringName] = [
 	&"move_forward", &"move_back", &"move_left", &"move_right",
-	&"jump", &"sprint", &"crouch", &"shoot", &"reload",
+	&"jump", &"sprint", &"crouch", &"shoot", &"aim", &"reload",
+	&"lean_left", &"lean_right",
 ]
 const FIXED_KEYS: Array[Key] = [KEY_ESCAPE]
 ## 割り当てられるマウスボタン。ホイールは押しっぱなしにできないので除く。

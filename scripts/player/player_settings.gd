@@ -58,6 +58,32 @@ extends Resource
 ## 加速が付くスライディングを、次に出せるまでの時間 (秒)。それまでは加速なしで滑る
 @export_range(0.0, 10.0, 0.1) var slide_boost_cooldown: float = 2.0
 
+@export_group("よじ登り")
+## 跳んでいる間に、足元からこの高さ (m) までの縁ならよじ登れる。段差の高さより大きくする
+@export_range(0.1, 3.0, 0.05) var mantle_reach: float = 0.8
+## よじ登りにかかる時間 (秒)
+@export_range(0.05, 2.0, 0.01) var mantle_time: float = 0.35
+
+@export_group("壁登り")
+## 壁登りを始めるのに必要な、壁へ向かう速さ (m/s)。歩きより大きくすると、走らないと登れない
+@export_range(0.0, 15.0, 0.1) var wall_climb_min_speed: float = 4.0
+## 壁を駆け上がる速さ (m/s)
+@export_range(0.5, 15.0, 0.1) var wall_climb_speed: float = 4.5
+## 1回の壁登りで上がれる高さ (m)。地面に着くまで、次の壁登りはできない
+@export_range(0.1, 5.0, 0.05) var wall_climb_height: float = 1.5
+
+@export_group("のぞき込み (ADS)")
+## のぞき込んでいる間の移動の速さ (m/s)。走りとスライディングはできない
+@export_range(0.5, 10.0, 0.1) var aim_speed: float = 1.8
+
+@export_group("リーン")
+## 体を傾けたとき、目が横へずれる距離 (m)。壁があれば、その手前で止まる
+@export_range(0.05, 1.0, 0.05) var lean_distance: float = 0.4
+## 体を傾けたときの、視点の傾き (度)
+@export_range(0.0, 30.0, 0.5) var lean_angle: float = 8.0
+## 傾き切るまでの時間 (秒)
+@export_range(0.01, 0.5, 0.01) var lean_time: float = 0.12
+
 @export_group("体力")
 ## 最大体力
 @export_range(1, 1000) var max_health: int = 100
