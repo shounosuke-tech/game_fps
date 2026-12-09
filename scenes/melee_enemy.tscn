@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/enemy/melee_enemy.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/enemy/hitbox.gd" id="hitbox"]
@@ -19,6 +19,10 @@ radius = 0.45
 [sub_resource type="CapsuleShape3D" id="body"]
 radius = 0.45
 height = 1.1
+
+[sub_resource type="CapsuleShape3D" id="contact"]
+radius = 0.5
+height = 1.8
 
 [node name="MeleeEnemy" type="CharacterBody3D" groups=["enemies"]]
 collision_layer = 0
@@ -87,3 +91,13 @@ script = ExtResource("hitbox")
 
 [node name="Shape" type="CollisionShape3D" parent="Body"]
 shape = SubResource("body")
+
+[node name="Contact" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+collision_layer = 0
+collision_mask = 4
+monitorable = false
+
+[node name="Shape" type="CollisionShape3D" parent="Contact"]
+shape = SubResource("contact")
+

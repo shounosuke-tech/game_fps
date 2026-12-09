@@ -24,3 +24,9 @@ extends Resource
 @export_range(0.05, 3.0, 0.05) var windup_time: float = 0.5
 ## 攻撃した後、次の行動までの時間 (秒)。短いほど難しい
 @export_range(0.05, 5.0, 0.05) var recover_time: float = 0.8
+
+@export_group("接触")
+## 触れている相手に与えるダメージ
+@export_range(0, 100) var contact_damage: int = 10
+## 触れ続けている間、ダメージを与える間隔 (秒)
+@export_range(0.05, 5.0, 0.05) var contact_interval: float = 0.5

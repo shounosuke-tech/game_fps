@@ -29,6 +29,7 @@ var _hurt_left: float = 0.0
 var _attack_pose_left: float = 0.0
 var _walk_time: float = 0.0
 var _tween: Tween
+var _contact_wait: float = 0.0
 
 @onready var _agent: NavigationAgent3D = $Agent
 @onready var _sprite: Sprite3D = $Sprite
@@ -38,6 +39,7 @@ var _tween: Tween
 @onready var _notice_sound: AudioStreamPlayer3D = $NoticeSound
 @onready var _windup_sound: AudioStreamPlayer3D = $WindupSound
 @onready var _attack_sound: AudioStreamPlayer3D = $AttackSound
+@onready var _contact: Area3D = $Contact
 
 
 func _ready() -> void:
@@ -63,6 +65,7 @@ func _physics_process(delta: float) -> void:
 				_attack_sound.play()
 				_attack_pose_left = ATTACK_POSE_TIME
 				_attack()
+		_touch_player(delta)
 		_move(_wish_direction(distance, delta), delta)
 		_update_sprite(delta)
 	else:
@@ -107,6 +110,15 @@ func _attack() -> void:
 ## 攻撃した後の硬直中に動く向き。種類ごとに書き換える。
 func _recover_direction(_distance: float) -> Vector3:
 	return Vector3.ZERO
+
+
+## 触れている間、一定の間隔でダメージを与える。
+func _touch_player(delta: float) -> void:
+	_contact_wait = maxf(_contact_wait - delta, 0.0)
+	if _contact_wait > 0.0 or settings.contact_damage <= 0 or not _contact.overlaps_body(_player):
+		return
+	_contact_wait = settings.contact_interval
+	_player.take_damage(settings.contact_damage)
 
 
 func _sees_player() -> bool:

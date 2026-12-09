@@ -5,13 +5,15 @@
 [resource]
 script = ExtResource("1")
 max_health = 120
-move_speed = 4.2
-sight_range = 15.0
-notice_time = 0.3
-lose_time = 5.0
+move_speed = 4.8
+sight_range = 20.0
+notice_time = 0.2
+lose_time = 8.0
 attack_range = 1.6
-windup_time = 0.45
-recover_time = 1.0
-strike_reach = 2.2
+windup_time = 0.4
+recover_time = 0.7
+contact_damage = 10
+contact_interval = 0.5
+strike_reach = 1.75
 strike_height = 1.0
-strike_damage = 20
+strike_damage = 25

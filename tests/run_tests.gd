@@ -468,6 +468,12 @@ func _spawn_enemy(position: Vector3, scene: String = "res://scenes/shooter_enemy
 	return enemy
 
 
+## 1回の連射が全部当たったときのダメージ。
+func _burst_damage(enemy: Enemy) -> int:
+	var config: ShooterSettings = enemy.settings as ShooterSettings
+	return config.burst_count * config.bullet_damage
+
+
 func _clear_enemy(enemy: Enemy) -> void:
 	enemy.queue_free()
 	for bullet: Node in root.find_children("*", "EnemyBullet", true, false):
@@ -492,11 +498,13 @@ func _test_enemy() -> void:
 	_check("撃たれると、通路を抜けて追ってくる", enemy.global_position.z > -20.0, [enemy.global_position, closest])
 	await _clear_enemy(enemy)
 
-	# 立ち止まっていると当たる。
+	# 立ち止まっていると、連射が全部当たる。
 	await _place(Vector3(0, 0.05, 6))
 	enemy = _spawn_enemy(Vector3(0, 0.05, -1))
-	await _seconds(2.2)
-	_check("立ち止まっていると当たる", _player.health == 85, _player.health)
+	while enemy.brain.state != EnemyBrain.State.RECOVER:
+		await physics_frame
+	await _seconds(0.9)
+	_check("立ち止まっていると、連射が全部当たる", _player.health == 100 - _burst_damage(enemy), _player.health)
 	await _clear_enemy(enemy)
 
 	# 弾が出てから横へ歩くと避けられる。
@@ -507,7 +515,7 @@ func _test_enemy() -> void:
 	await _seconds(0.2)
 	Input.action_press("move_right")
 	await _seconds(1.0)
-	_check("撃たれて0.2秒後に横へ歩けば避けられる", _player.health == 100, _player.health)
+	_check("撃たれて0.2秒後に横へ歩き続ければ、連射も避けられる", _player.health == 100, _player.health)
 	await _clear_enemy(enemy)
 
 	await _test_enemy_cover()
@@ -529,6 +537,24 @@ func _test_enemy() -> void:
 	enemy.brain = EnemyBrain.new(enemy.settings)
 	await _seconds(4.0)
 	_check("坂を上って追ってくる", enemy.global_position.y > 1.4, enemy.global_position)
+	await _clear_enemy(enemy)
+
+	# 触れている間、一定の間隔でダメージを受ける。攻撃はさせない。
+	await _place(Vector3(-3, 0.05, 5))
+	enemy = _spawn_enemy(Vector3(-3, 0.05, 5))
+	enemy.settings = original.duplicate() as EnemySettings
+	# 同じ位置なので距離は 0。負の距離にして、攻撃を始めないようにする。
+	enemy.settings.attack_range = -1.0
+	enemy.brain = EnemyBrain.new(enemy.settings)
+	var touch: int = enemy.settings.contact_damage
+	await _seconds(enemy.settings.contact_interval * 0.5)
+	_check("敵に触れるとダメージを受ける", _player.health == 100 - touch, _player.health)
+	await _seconds(enemy.settings.contact_interval * 2.0)
+	_check("触れ続けると、間隔をあけて何度も受ける", _player.health == 100 - touch * 3, _player.health)
+	var touched: int = _player.health
+	await _place(Vector3(-3, 0.05, 2))
+	await _seconds(1.0)
+	_check("離れればダメージは止まる", _player.health == touched, [_player.health, enemy.global_position.distance_to(_player.global_position)])
 	await _clear_enemy(enemy)
 
 	# 6発で倒れる。
@@ -575,17 +601,17 @@ func _test_melee_enemy() -> void:
 	_check("殴った後はしばらく動かない", enemy.global_position.distance_to(recover_from) < 0.3, enemy.global_position.distance_to(recover_from))
 	await _clear_enemy(enemy)
 
-	# 予備動作を見てから後ろへ下がると避けられる。
+	# 予備動作を見てから後ろへ下がると避けられる。人が反応するまでの時間を 0.2 秒とする。
 	await _place(Vector3(0, 0.05, 6))
 	enemy = _spawn_enemy(Vector3(0, 0.05, -1), scene)
 	while enemy.brain.state != EnemyBrain.State.WINDUP:
 		await physics_frame
-	await _seconds(0.1)
+	await _seconds(0.2)
 	Input.action_press("move_back")
 	while enemy.brain.state == EnemyBrain.State.WINDUP:
 		await physics_frame
 	Input.action_release("move_back")
-	_check("予備動作を見て0.1秒後に下がれば避けられる", _player.health == 100, [_player.health, enemy.global_position.distance_to(_player.global_position)])
+	_check("予備動作を見て0.2秒後に下がれば避けられる", _player.health == 100, [_player.health, enemy.global_position.distance_to(_player.global_position)])
 	await _clear_enemy(enemy)
 
 	# 壁の向こうへは殴らない。
@@ -615,7 +641,7 @@ func _test_enemy_cover() -> void:
 		await physics_frame
 	var position_at_shot: Vector3 = enemy.global_position
 	await _seconds(0.75)
-	_check("台越しでも、出ている上半身に当てる", _player.health == 85 and position_at_shot.z < -5.5, [_player.health, position_at_shot])
+	_check("台越しでも、出ている上半身に当てる", _player.health == 100 - _burst_damage(enemy) and position_at_shot.z < -5.5, [_player.health, position_at_shot])
 	await _clear_enemy(enemy)
 
 	# 台の陰でしゃがむ。撃つときは必ず弾道が通っていること。
@@ -632,7 +658,7 @@ func _test_enemy_cover() -> void:
 			first_shot = enemy.global_position
 		if _player.health < 100:
 			break
-	_check("陰でしゃがむと、回り込んで当てる", _player.health == 85, [_player.health, first_shot])
+	_check("陰でしゃがむと、回り込んで当てる", _player.health < 100, [_player.health, first_shot])
 	await _clear_enemy(enemy)
 
 	# 予備動作の間に台の陰でしゃがむと、弾は台に当たる。
@@ -746,6 +772,11 @@ func _test_stage_flow() -> void:
 	_check("再開のクリックで弾が出ない", weapon.state.ammo == 8, weapon.state.ammo)
 
 	# 敵を倒さずに出口へ走る。敵は実際に攻撃してくる。
+	# 出口の動作を見るための確認なので、途中で倒れないよう弾を弱める。
+	var runner_enemy: Enemy = current_scene.get_node("World/Enemy") as Enemy
+	var gentle: ShooterSettings = runner_enemy.settings.duplicate() as ShooterSettings
+	gentle.bullet_damage = 1
+	runner_enemy.settings = gentle
 	Input.action_press("sprint")
 	Input.action_press("move_forward")
 	var ticks: int = 0

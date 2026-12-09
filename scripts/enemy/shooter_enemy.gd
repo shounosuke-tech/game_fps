@@ -9,6 +9,8 @@ const SHOT_CLEARANCE: float = 0.15
 const MUZZLE_HEIGHTS: Array[float] = [1.2, 1.65, 0.6]
 
 var _strafe_side: float = 1.0
+var _burst_left: int = 0
+var _burst_wait: float = 0.0
 var _shot_query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
 
 
@@ -20,22 +22,42 @@ func _ready() -> void:
 	_shot_query.collision_mask = WORLD_MASK
 
 
+func _physics_process(delta: float) -> void:
+	if _burst_left > 0:
+		if health <= 0 or not is_instance_valid(_player) or _player.health <= 0:
+			_burst_left = 0
+		else:
+			_burst_wait -= delta
+			if _burst_wait <= 0.0:
+				_attack_sound.play()
+				_fire()
+	super(delta)
+
+
 func _can_attack() -> bool:
 	return not _find_shot().is_empty()
 
 
 func _attack() -> void:
 	_strafe_side = 1.0 if randf() < 0.5 else -1.0
+	_burst_left = (settings as ShooterSettings).burst_count
+	_fire()
+
+
+## 1発撃ち、続きがあれば次の弾までの時間を決める。
+func _fire() -> void:
 	var config: ShooterSettings = settings as ShooterSettings
 	var bullet: EnemyBullet = BULLET_SCENE.instantiate() as EnemyBullet
 	get_parent().add_child(bullet)
 	# 相手の動きは先読みしない。横に動けば避けられるようにするため。
 	var shot: PackedVector3Array = _find_shot()
 	if shot.is_empty():
-		# 予備動作の間に隠れられたら、隠れた場所へそのまま撃つ。
+		# 予備動作や連射の間に隠れられたら、隠れた場所へそのまま撃つ。
 		shot = [global_position + Vector3.UP * MUZZLE_HEIGHTS[0], _player.body_center()]
 	var bullet_velocity: Vector3 = shot[0].direction_to(shot[1]) * config.bullet_speed
 	bullet.launch(shot[0], bullet_velocity, config.bullet_damage)
+	_burst_left -= 1
+	_burst_wait = config.burst_interval
 
 
 ## 撃った後は横に動き、近づかれていたら後ずさりする。
