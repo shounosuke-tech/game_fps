@@ -1,0 +1,89 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy/melee_enemy.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/enemy/hitbox.gd" id="hitbox"]
+[ext_resource type="Resource" path="res://config/melee_enemy.tres" id="2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/placeholder_melee.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/sprites/placeholder_notice.png" id="4"]
+[ext_resource type="AudioStream" path="res://assets/sounds/placeholder_notice.wav" id="s_notice"]
+[ext_resource type="AudioStream" path="res://assets/sounds/placeholder_melee_windup.wav" id="s_melee_windup"]
+[ext_resource type="AudioStream" path="res://assets/sounds/placeholder_melee_swing.wav" id="s_melee_swing"]
+
+[sub_resource type="CapsuleShape3D" id="shape"]
+radius = 0.45
+height = 1.8
+
+[sub_resource type="SphereShape3D" id="head"]
+radius = 0.45
+
+[sub_resource type="CapsuleShape3D" id="body"]
+radius = 0.45
+height = 1.1
+
+[node name="MeleeEnemy" type="CharacterBody3D" groups=["enemies"]]
+collision_layer = 0
+collision_mask = 1
+script = ExtResource("1")
+settings = ExtResource("2")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("shape")
+
+[node name="Agent" type="NavigationAgent3D" parent="."]
+path_desired_distance = 0.5
+target_desired_distance = 1.5
+
+[node name="Sprite" type="Sprite3D" parent="."]
+offset = Vector2(0, 32)
+pixel_size = 0.03
+billboard = 2
+alpha_cut = 1
+texture_filter = 0
+texture = ExtResource("3")
+hframes = 6
+
+[node name="NoticeMark" type="Sprite3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.3, 0)
+visible = false
+pixel_size = 0.03
+billboard = 2
+alpha_cut = 1
+texture_filter = 0
+texture = ExtResource("4")
+
+[node name="Eye" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+
+[node name="NoticeSound" type="AudioStreamPlayer3D" parent="."]
+stream = ExtResource("s_notice")
+unit_size = 12.0
+
+[node name="WindupSound" type="AudioStreamPlayer3D" parent="."]
+stream = ExtResource("s_melee_windup")
+unit_size = 12.0
+
+[node name="AttackSound" type="AudioStreamPlayer3D" parent="."]
+stream = ExtResource("s_melee_swing")
+unit_size = 12.0
+
+[node name="Head" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.41, 0)
+collision_layer = 2
+collision_mask = 0
+monitoring = false
+script = ExtResource("hitbox")
+is_weak_point = true
+
+[node name="Shape" type="CollisionShape3D" parent="Head"]
+shape = SubResource("head")
+
+[node name="Body" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
+collision_layer = 2
+collision_mask = 0
+monitoring = false
+script = ExtResource("hitbox")
+
+[node name="Shape" type="CollisionShape3D" parent="Body"]
+shape = SubResource("body")

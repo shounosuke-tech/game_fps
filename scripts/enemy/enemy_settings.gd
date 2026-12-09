@@ -1,6 +1,7 @@
 class_name EnemySettings
 extends Resource
-## 敵の強さと動きを決める数値。config/enemy_settings.tres をエディタで開いて調整する。
+## どの種類の敵にもある数値。種類ごとの数値は ShooterSettings と MeleeSettings にある。
+## config/ の .tres をエディタで開いて調整する。
 
 @export_group("体")
 ## 体力
@@ -18,14 +19,8 @@ extends Resource
 
 @export_group("攻撃")
 ## 攻撃を始める距離 (m)
-@export_range(1.0, 50.0, 0.5) var attack_range: float = 8.0
-## 撃つ前の予備動作の時間 (秒)。短いほど難しい
+@export_range(0.5, 50.0, 0.1) var attack_range: float = 8.0
+## 攻撃する前の予備動作の時間 (秒)。短いほど難しい
 @export_range(0.05, 3.0, 0.05) var windup_time: float = 0.5
-## 撃った後、次の行動までの時間 (秒)。短いほど難しい
+## 攻撃した後、次の行動までの時間 (秒)。短いほど難しい
 @export_range(0.05, 5.0, 0.05) var recover_time: float = 0.8
-## これより近づかれると後ずさりする距離 (m)
-@export_range(0.0, 20.0, 0.5) var retreat_distance: float = 3.0
-## 弾の速さ (m/s)
-@export_range(1.0, 50.0, 0.5) var bullet_speed: float = 9.0
-## 弾の威力
-@export_range(1, 100) var bullet_damage: int = 15

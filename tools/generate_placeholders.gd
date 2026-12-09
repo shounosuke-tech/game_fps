@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_flash()
 	_target()
 	_enemy()
+	_melee()
 	_bullet_and_notice()
 	# 音: 長さ, 開始と終了の周波数, ノイズの割合, 減衰の速さ, 音量
 	_sound("shoot", [[0.26, 320.0, 45.0, 0.6, 14.0, 0.9]])
@@ -29,6 +30,8 @@ func _initialize() -> void:
 	_sound("notice", [[0.06, 520.0, 520.0, 0.0, 6.0, 0.5], [0.12, 1040.0, 1040.0, 0.0, 12.0, 0.5]])
 	_sound("enemy_windup", [[0.4, 110.0, 440.0, 0.1, 0.5, 0.5]])
 	_sound("enemy_shoot", [[0.18, 700.0, 120.0, 0.2, 14.0, 0.6]])
+	_sound("melee_windup", [[0.12, 180.0, 180.0, 0.3, 2.0, 0.6], [0.3, 140.0, 520.0, 0.3, 1.0, 0.6]])
+	_sound("melee_swing", [[0.2, 900.0, 200.0, 0.85, 12.0, 0.8]])
 	_sound("player_hurt", [[0.22, 190.0, 60.0, 0.35, 9.0, 0.8]])
 	_sound("death", [[0.14, 330.0, 320.0, 0.0, 4.0, 0.6], [0.14, 262.0, 250.0, 0.0, 4.0, 0.6], [0.4, 196.0, 90.0, 0.05, 5.0, 0.6]])
 	_sound("clear", [[0.1, 523.0, 523.0, 0.0, 5.0, 0.5], [0.1, 659.0, 659.0, 0.0, 5.0, 0.5], [0.1, 784.0, 784.0, 0.0, 5.0, 0.5], [0.4, 1047.0, 1047.0, 0.0, 6.0, 0.5]])
@@ -181,6 +184,62 @@ func _enemy() -> void:
 		e.fill_rect(Rect2i(23, 32, 3, 2), DARK)
 		sheet.blit_rect(e, Rect2i(0, 0, 48, 64), Vector2i(frame * 48, 0))
 	sheet.save_png("res://assets/sprites/placeholder_enemy.png")
+
+
+
+## 耳の長いウサギの着ぐるみ。左から、歩き2枚、予備動作 (腕を振り上げる)、被弾、倒れた姿、殴った瞬間。
+func _melee() -> void:
+	var sheet: Image = Image.create_empty(48 * 6, 64, false, Image.FORMAT_RGBA8)
+	for frame: int in 6:
+		var e: Image = Image.create_empty(48, 64, false, Image.FORMAT_RGBA8)
+		var fur: Color = YELLOW if frame == 3 else CREAM
+		if frame == 4:
+			_disc(e, 26, 57, 19, 6, fur)
+			_disc(e, 4, 55, 4, 3, fur)
+			_disc(e, 12, 53, 9, 8, fur)
+			for i: int in 4:
+				e.set_pixel(9 + i, 50 + i, DARK)
+				e.set_pixel(12 - i, 50 + i, DARK)
+			sheet.blit_rect(e, Rect2i(0, 0, 48, 64), Vector2i(frame * 48, 0))
+			continue
+		var angry: bool = frame == 2 or frame == 5
+		var lift: int = [0, 3, 0, 0, 0, 0][frame]
+		_disc(e, 18, 58 - lift, 6, 4.5, fur)
+		_disc(e, 30, 55 + lift, 6, 4.5, fur)
+		_disc(e, 24, 43, 11, 13, fur)
+		_disc(e, 24, 45, 6, 8, MID)
+		# 腕: 普段は垂らし、予備動作で頭の上へ上げ、殴った瞬間は前へ振り下ろす。
+		if frame == 2:
+			_disc(e, 10, 15, 4, 11, fur)
+			_disc(e, 38, 15, 4, 11, fur)
+		elif frame == 5:
+			_disc(e, 9, 49, 7, 6, fur)
+			_disc(e, 39, 49, 7, 6, fur)
+		else:
+			_disc(e, 12, 42, 4, 11, fur)
+			_disc(e, 36, 42, 4, 11, fur)
+		# 片耳は折れている。
+		_disc(e, 18, 8, 4, 8, fur)
+		e.fill_rect(Rect2i(17, 3, 2, 9), MID)
+		_disc(e, 34, 9, 8, 3.5, fur)
+		_disc(e, 24, 20, 12, 10, fur)
+		var eye: Color = RED if angry else DARK
+		for x: int in [16, 28]:
+			for i: int in 4:
+				e.set_pixel(x + i, 15 + i, eye)
+				e.set_pixel(x + 3 - i, 15 + i, eye)
+		if angry:
+			_disc(e, 24, 25, 4, 3, RED)
+		else:
+			for i: int in 8:
+				e.set_pixel(20 + i, 25 + i % 2, DARK)
+		# 首の赤い蝶ネクタイ。
+		for i: int in 4:
+			e.fill_rect(Rect2i(19 + i, 30 + i / 2, 1, 4 - i), RED)
+			e.fill_rect(Rect2i(28 - i, 30 + i / 2, 1, 4 - i), RED)
+		e.fill_rect(Rect2i(23, 31, 2, 2), DARK)
+		sheet.blit_rect(e, Rect2i(0, 0, 48, 64), Vector2i(frame * 48, 0))
+	sheet.save_png("res://assets/sprites/placeholder_melee.png")
 
 
 func _bullet_and_notice() -> void:

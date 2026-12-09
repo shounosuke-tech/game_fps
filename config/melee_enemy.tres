@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="MeleeSettings" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy/melee_settings.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+max_health = 120
+move_speed = 4.2
+sight_range = 15.0
+notice_time = 0.3
+lose_time = 5.0
+attack_range = 1.6
+windup_time = 0.45
+recover_time = 1.0
+strike_reach = 2.2
+strike_height = 1.0
+strike_damage = 20

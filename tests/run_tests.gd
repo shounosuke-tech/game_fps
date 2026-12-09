@@ -37,6 +37,7 @@ func _run() -> void:
 	_test_enemy_brain()
 	await _test_headshot()
 	await _test_enemy()
+	await _test_melee_enemy()
 	# 音の再生中に終了するとエラーになるため、片付けて音声処理を待つ。
 	_player.queue_free()
 	for child: Node in root.get_children():
@@ -460,8 +461,8 @@ func _test_enemy_brain() -> void:
 	_check("待機中に撃たれると気付く", brain.alert() and brain.state == EnemyBrain.State.NOTICE, brain.state)
 
 
-func _spawn_enemy(position: Vector3) -> Enemy:
-	var enemy: Enemy = (load("res://scenes/enemy.tscn") as PackedScene).instantiate() as Enemy
+func _spawn_enemy(position: Vector3, scene: String = "res://scenes/shooter_enemy.tscn") -> Enemy:
+	var enemy: Enemy = (load(scene) as PackedScene).instantiate() as Enemy
 	enemy.position = position
 	root.add_child(enemy)
 	return enemy
@@ -550,6 +551,61 @@ func _test_enemy() -> void:
 		_player.take_damage(15)
 	_check("体力0で1度だけ死亡になる", _player.health == 0 and deaths[0] == 1, deaths[0])
 
+
+
+func _test_melee_enemy() -> void:
+	var scene: String = "res://scenes/melee_enemy.tscn"
+	_player.health = _player.settings.max_health
+	# 立ち止まっていると殴られる。
+	await _place(Vector3(0, 0.05, 6))
+	var enemy: Enemy = _spawn_enemy(Vector3(0, 0.05, -1), scene)
+	var config: MeleeSettings = enemy.settings as MeleeSettings
+	var ticks: int = 0
+	while enemy.brain.state != EnemyBrain.State.WINDUP and ticks < 6 * 60:
+		await physics_frame
+		ticks += 1
+	var gap: float = enemy.global_position.distance_to(_player.global_position)
+	_check("近接の敵は走って近づき、目の前で予備動作に入る", enemy.brain.state == EnemyBrain.State.WINDUP and gap <= config.attack_range, [ticks / 60.0, gap])
+	_check("予備動作の間はまだ当たらない", _player.health == 100, _player.health)
+	while enemy.brain.state == EnemyBrain.State.WINDUP:
+		await physics_frame
+	_check("立ち止まっていると殴られる", _player.health == 100 - config.strike_damage, _player.health)
+	var recover_from: Vector3 = enemy.global_position
+	await _seconds(config.recover_time - 0.1)
+	_check("殴った後はしばらく動かない", enemy.global_position.distance_to(recover_from) < 0.3, enemy.global_position.distance_to(recover_from))
+	await _clear_enemy(enemy)
+
+	# 予備動作を見てから後ろへ下がると避けられる。
+	await _place(Vector3(0, 0.05, 6))
+	enemy = _spawn_enemy(Vector3(0, 0.05, -1), scene)
+	while enemy.brain.state != EnemyBrain.State.WINDUP:
+		await physics_frame
+	await _seconds(0.1)
+	Input.action_press("move_back")
+	while enemy.brain.state == EnemyBrain.State.WINDUP:
+		await physics_frame
+	Input.action_release("move_back")
+	_check("予備動作を見て0.1秒後に下がれば避けられる", _player.health == 100, [_player.health, enemy.global_position.distance_to(_player.global_position)])
+	await _clear_enemy(enemy)
+
+	# 壁の向こうへは殴らない。
+	await _place(Vector3(-6, 0.05, -6.8))
+	enemy = _spawn_enemy(Vector3(3, 0.05, -24), scene)
+	await _seconds(1.0)
+	_check("近接の敵も壁越しには気付かない", enemy.brain.state == EnemyBrain.State.IDLE, enemy.brain.state)
+	enemy.take_damage(1)
+	ticks = 0
+	while _player.health == 100 and ticks < 12 * 60:
+		await physics_frame
+		ticks += 1
+	_check("撃たれると、通路を抜けて殴りに来る", _player.health == 100 - config.strike_damage, [_player.health, enemy.global_position])
+	await _clear_enemy(enemy)
+
+	# 体だけなら4発、頭だけなら3発で倒れる。
+	var weapon_settings: WeaponSettings = (_player.get_node("Camera/Weapon") as Weapon).settings
+	var body_shots: int = ceili(float(config.max_health) / weapon_settings.damage)
+	var head_shots: int = ceili(config.max_health / (weapon_settings.damage * weapon_settings.weak_point_multiplier))
+	_check("近接の敵は、体だけなら4発、頭だけなら3発", body_shots == 4 and head_shots == 3, [body_shots, head_shots])
 
 ## 高さ 1 m の台を挟んで向かい合う。
 func _test_enemy_cover() -> void:
@@ -770,7 +826,7 @@ func _test_stage_01() -> void:
 	var player: Player = _stage_player()
 	var hint: Label = current_scene.get_node("HintLayer/Label") as Label
 	var enemies: Array[Node] = get_nodes_in_group("enemies")
-	_check("敵は8体", enemies.size() == 8, enemies.size())
+	_check("敵は9体", enemies.size() == 9, enemies.size())
 	for node: Node in enemies:
 		var enemy: Enemy = node as Enemy
 		if not enemy.is_on_floor() or enemy.brain.state != EnemyBrain.State.IDLE:
@@ -835,7 +891,7 @@ func _test_stage_01() -> void:
 	_check("最後に開けた扉の先 (部屋4への通路) から、先を向いて再開する", Vector2(player.global_position.x - 9.25, player.global_position.z + 54.5).length() < 0.5 and facing.x > 0.99, [player.global_position, facing])
 	_check("再開しても銃を持っている", player.weapon.equipped and player.weapon.state.ammo == 8, player.weapon.equipped)
 	_check("開けた扉は開いたまま", (stage.get_node("Room2Storage/Door") as StageDoor).is_open and (stage.get_node("Room3Changing/Door") as StageDoor).is_open, "")
-	_check("倒した的と敵は戻らず、先の敵は残る", not stage.get_node("Room2Storage").has_node("Target1") and not stage.get_node("Room3Changing").has_node("Enemy1") and get_nodes_in_group("enemies").size() == 7, get_nodes_in_group("enemies").size())
+	_check("倒した的と敵は戻らず、先の敵は残る", not stage.get_node("Room2Storage").has_node("Target1") and not stage.get_node("Room3Changing").has_node("Enemy1") and get_nodes_in_group("enemies").size() == 8, get_nodes_in_group("enemies").size())
 	var resumed_time: float = current_scene.get("play_time")
 	_check("時間は倒れた時点から続く", resumed_time >= died_time and resumed_time < died_time + 1.5, [died_time, resumed_time])
 	_check("部屋4に着く", await _walk_to(17, -54.5), player.global_position)
