@@ -818,8 +818,26 @@ func _test_stage_01() -> void:
 	player.health = 40
 	await _defeat(stage.get_node("Room3Changing"))
 	_check("敵を倒すと扉が開き、仮に全回復する", player.health == 100, player.health)
-	await _walk_to(2.5, -49)
-	await _walk_to(2.8, -54.5)
+
+	# 倒れると、最後に開けた扉の先から再開する。
+	await _seconds(0.5)
+	var old_id: int = current_scene.get_instance_id()
+	var died_time: float = current_scene.get("play_time")
+	player.take_damage(1000)
+	await _seconds(0.6)
+	_click()
+	await _wait_restart(old_id, 3.0)
+	await _seconds(0.3)
+	stage = current_scene.get_node("World/Stage")
+	player = _stage_player()
+	hint = current_scene.get_node("HintLayer/Label") as Label
+	var facing: Vector2 = Vector2(-sin(player.yaw), -cos(player.yaw))
+	_check("最後に開けた扉の先 (部屋4への通路) から、先を向いて再開する", Vector2(player.global_position.x - 9.25, player.global_position.z + 54.5).length() < 0.5 and facing.x > 0.99, [player.global_position, facing])
+	_check("再開しても銃を持っている", player.weapon.equipped and player.weapon.state.ammo == 8, player.weapon.equipped)
+	_check("開けた扉は開いたまま", (stage.get_node("Room2Storage/Door") as StageDoor).is_open and (stage.get_node("Room3Changing/Door") as StageDoor).is_open, "")
+	_check("倒した的と敵は戻らず、先の敵は残る", not stage.get_node("Room2Storage").has_node("Target1") and not stage.get_node("Room3Changing").has_node("Enemy1") and get_nodes_in_group("enemies").size() == 7, get_nodes_in_group("enemies").size())
+	var resumed_time: float = current_scene.get("play_time")
+	_check("時間は倒れた時点から続く", resumed_time >= died_time and resumed_time < died_time + 1.5, [died_time, resumed_time])
 	_check("部屋4に着く", await _walk_to(17, -54.5), player.global_position)
 
 	# 部屋4: 敵が実際に気付いて攻撃してくるかも見る。
@@ -854,4 +872,9 @@ func _test_stage_01() -> void:
 		await _walk_to(50.5, -92, 2.0)
 	_check("坂から舞台に上がり、出口でクリアになる", result.visible, [player.global_position, (result.get_node("Detail") as Label).text])
 	paused = false
+	old_id = current_scene.get_instance_id()
+	_click()
+	await _wait_restart(old_id, 2.0)
+	await _seconds(0.3)
+	_check("クリア後のやり直しは最初から", _stage_player().global_position.z > 3.0 and not _stage_player().weapon.equipped, _stage_player().global_position)
 	current_scene.queue_free()

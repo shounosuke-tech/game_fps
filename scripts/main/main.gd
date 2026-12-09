@@ -3,6 +3,13 @@ extends Node
 
 enum Phase { PLAYING, DEAD, CLEARED, RESTARTING }
 
+# 倒れたときの再開地点。シーンを読み直すと普通の変数は消えるため、static で残す。
+static var _checkpoint_scene: String = ""
+## 開けた扉 (このノードからの相対パス)。開けた順。
+static var _checkpoint_doors: Array[NodePath] = []
+static var _checkpoint_armed: bool = false
+static var _checkpoint_time: float = 0.0
+
 @export var settings: StageSettings
 
 var phase: Phase = Phase.PLAYING
@@ -27,9 +34,15 @@ func _ready() -> void:
 	_exit.blocked.connect(_show_hint.bind("HINT_EXIT_CLOSED"))
 	for zone: Node in get_tree().get_nodes_in_group("hint_zones"):
 		(zone as HintZone).entered.connect(_show_hint)
+	if _checkpoint_scene != scene_file_path:
+		_clear_checkpoint()
+	if not _checkpoint_doors.is_empty():
+		_resume_from_checkpoint()
 	for door: Node in get_tree().get_nodes_in_group("stage_doors"):
-		(door as StageDoor).opened.connect(_on_door_opened)
+		(door as StageDoor).opened.connect(_on_door_opened.bind(door))
 	for node: Node in get_tree().get_nodes_in_group("enemies"):
+		if node.is_queued_for_deletion():
+			continue
 		_enemies_left += 1
 		(node as Enemy).died.connect(_on_enemy_died)
 	if _enemies_left == 0:
@@ -81,6 +94,7 @@ func _on_player_died() -> void:
 	if phase != Phase.PLAYING:
 		return
 	phase = Phase.DEAD
+	_checkpoint_time = play_time
 	_result.show_death()
 
 
@@ -95,7 +109,10 @@ func _show_hint(key: String) -> void:
 	_hint_left = settings.hint_time
 
 
-func _on_door_opened() -> void:
+func _on_door_opened(door: StageDoor) -> void:
+	_checkpoint_scene = scene_file_path
+	_checkpoint_doors.append(get_path_to(door))
+	_checkpoint_armed = _player.weapon.equipped
 	# 仮の処理。回復の仕組みを作ったら（段階5-3）なくす。
 	_player.health = _player.settings.max_health
 
@@ -104,9 +121,39 @@ func _on_exit_reached() -> void:
 	if phase != Phase.PLAYING:
 		return
 	phase = Phase.CLEARED
+	_clear_checkpoint()
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_result.show_clear(play_time)
+
+
+func _clear_checkpoint() -> void:
+	_checkpoint_scene = scene_file_path
+	_checkpoint_doors = []
+	_checkpoint_armed = false
+	_checkpoint_time = 0.0
+
+
+## 開けた扉を開いた状態にし、最後の扉の先から始める。時間は倒れた時点から続ける。
+func _resume_from_checkpoint() -> void:
+	var last: StageDoor = null
+	for door_path: NodePath in _checkpoint_doors:
+		last = get_node(door_path) as StageDoor
+		last.open_now()
+	var respawn: Transform3D = last.respawn_transform()
+	_player.global_position = respawn.origin
+	_player.yaw = respawn.basis.get_euler().y
+	_player.reset_physics_interpolation()
+	play_time = _checkpoint_time
+	if _checkpoint_armed:
+		for pickup: Node in find_children("*", "WeaponPickup", true, false):
+			pickup.queue_free()
+		# 拾う前の銃は、置かれた銃が後回しで取り上げるため、その後で持たせる。
+		_arm_player.call_deferred()
+
+
+func _arm_player() -> void:
+	_player.weapon.equipped = true
 
 
 func _restart() -> void:

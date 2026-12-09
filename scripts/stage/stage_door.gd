@@ -11,6 +11,8 @@ const RISE_HEIGHT: float = 3.0
 @export var required: Array[Node] = []
 @export var hint_key: String = "HINT_DOOR_ENEMIES"
 @export var open_material: Material
+## 倒れたときに再開する位置と向き。扉の先に置いた目印を指定する。
+@export var respawn_point: Node3D
 
 var is_open: bool = false
 
@@ -34,6 +36,22 @@ func _on_required_died(node: Node) -> void:
 	_remaining.erase(node)
 	if _remaining.is_empty() and not is_open:
 		_open()
+
+
+## 再開時に、開いた状態へすぐ切り替える。倒す必要があった相手も取り除く。
+func open_now() -> void:
+	is_open = true
+	_collision.disabled = true
+	_hint.monitoring = false
+	_lamp.material_override = open_material
+	_panel.hide()
+	for node: Node in _remaining:
+		node.queue_free()
+	_remaining.clear()
+
+
+func respawn_transform() -> Transform3D:
+	return respawn_point.global_transform
 
 
 func _open() -> void:

@@ -316,9 +316,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 0, -34.5)
 [node name="Target3" parent="Room2Storage" instance=ExtResource("target")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 1.2, -36.7)
 
-[node name="Door" parent="Room2Storage" node_paths=PackedStringArray("required") instance=ExtResource("door")]
+[node name="Door" parent="Room2Storage" node_paths=PackedStringArray("required", "respawn_point") instance=ExtResource("door")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -38.25)
 required = [NodePath("../Target1"), NodePath("../Target2"), NodePath("../Target3")]
+respawn_point = NodePath("../Respawn")
 hint_key = "HINT_DOOR_TARGETS"
 
 [node name="CorridorFloor" type="CSGBox3D" parent="Room2Storage"]
@@ -344,6 +345,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.75, 1.5, -41.25)
 use_collision = true
 size = Vector3(0.5, 3, 5.5)
 material = SubResource("wall")
+
+[node name="Respawn" type="Marker3D" parent="Room2Storage"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -40.25)
 
 [node name="Room3Changing" type="Node3D" parent="."]
 
@@ -444,9 +448,10 @@ shape = SubResource("hint_shape")
 [node name="Enemy1" parent="Room3Changing" instance=ExtResource("enemy")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0.05, -57.2)
 
-[node name="Door" parent="Room3Changing" node_paths=PackedStringArray("required") instance=ExtResource("door")]
+[node name="Door" parent="Room3Changing" node_paths=PackedStringArray("required", "respawn_point") instance=ExtResource("door")]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 7.25, 0, -54.5)
 required = [NodePath("../Enemy1")]
+respawn_point = NodePath("../Respawn")
 
 [node name="CorridorFloor" type="CSGBox3D" parent="Room3Changing"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.25, -0.25, -54.5)
@@ -471,6 +476,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.25, 1.5, -52.75)
 use_collision = true
 size = Vector3(7.5, 3, 0.5)
 material = SubResource("wall")
+
+[node name="Respawn" type="Marker3D" parent="Room3Changing"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 9.25, 0, -54.5)
 
 [node name="Room4Carousel" type="Node3D" parent="."]
 
@@ -649,9 +657,13 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30.5, 0.05, -64.5)
 [node name="Enemy3" parent="Room4Carousel" instance=ExtResource("enemy")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30.5, 0.05, -44.5)
 
-[node name="Door" parent="Room4Carousel" node_paths=PackedStringArray("required") instance=ExtResource("door")]
+[node name="Door" parent="Room4Carousel" node_paths=PackedStringArray("required", "respawn_point") instance=ExtResource("door")]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 39.75, 0, -54.5)
 required = [NodePath("../Enemy1"), NodePath("../Enemy2"), NodePath("../Enemy3")]
+respawn_point = NodePath("../Respawn")
+
+[node name="Respawn" type="Marker3D" parent="Room4Carousel"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 41.75, 0, -54.5)
 
 [node name="Room5Mirrors" type="Node3D" parent="."]
 
