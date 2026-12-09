@@ -19,8 +19,10 @@ var play_time: float = 0.0
 var _dead_time: float = 0.0
 var _enemies_left: int = 0
 var _hint_left: float = 0.0
+## 今出している案内の翻訳キー。
+var hint_key: String = ""
 
-@onready var _pause_overlay: CanvasLayer = $PauseOverlay
+@onready var _pause_menu: PauseMenu = $PauseMenu
 @onready var _hint_layer: CanvasLayer = $HintLayer
 @onready var _hint_label: Label = $HintLayer/Label
 @onready var _result: ResultScreen = $ResultScreen
@@ -29,6 +31,8 @@ var _hint_left: float = 0.0
 
 
 func _ready() -> void:
+	UserSettings.ensure_loaded()
+	_pause_menu.resume_requested.connect(_set_paused.bind(false))
 	_player.died.connect(_on_player_died)
 	_exit.reached.connect(_on_exit_reached)
 	_exit.blocked.connect(_show_hint.bind("HINT_EXIT_CLOSED"))
@@ -71,10 +75,15 @@ func _input(event: InputEvent) -> void:
 	var clicked: bool = click != null and click.pressed and click.button_index == MOUSE_BUTTON_LEFT
 	match phase:
 		Phase.PLAYING:
-			if event.is_action_pressed("pause"):
+			if get_tree().paused:
+				# メニューが使わなかった Esc で再開する。クリックはメニューのボタンへ渡す。
+				if not _pause_menu.handle_input(event):
+					if event.is_action_pressed("pause"):
+						_set_paused(false)
+					else:
+						return
+			elif event.is_action_pressed("pause"):
 				_set_paused(true)
-			elif clicked and get_tree().paused:
-				_set_paused(false)
 			else:
 				return
 		Phase.DEAD:
@@ -105,7 +114,9 @@ func _on_enemy_died() -> void:
 
 
 func _show_hint(key: String) -> void:
-	_hint_label.text = key
+	hint_key = key
+	# 案内には、今割り当てているキーの名前を差し込む。
+	_hint_label.text = tr(key).format(UserSettings.key_names())
 	_hint_left = settings.hint_time
 
 
@@ -164,5 +175,8 @@ func _restart() -> void:
 
 func _set_paused(paused: bool) -> void:
 	get_tree().paused = paused
-	_pause_overlay.visible = paused
+	if paused:
+		_pause_menu.open()
+	else:
+		_pause_menu.close()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED

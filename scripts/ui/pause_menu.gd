@@ -1,0 +1,273 @@
+class_name PauseMenu
+extends CanvasLayer
+## 一時停止中のメニュー。「再開」と「キー設定」のページがある。
+## キー設定では、操作の割り当てとマウス感度を変えられる。入力は main.gd から handle_input で受け取る。
+
+signal resume_requested
+
+const DARK: Color = Color("0a0a12")
+const SHADE: Color = Color("2b2440")
+const MID: Color = Color("544a78")
+const CREAM: Color = Color("f4f0e0")
+const YELLOW: Color = Color("f2c14e")
+const FONT_SIZE: int = 12
+const KEY_BUTTON_WIDTH: int = 84
+
+## 割り当てを待っている操作。待っていなければ空。
+var waiting_action: StringName = &""
+
+var _key_buttons: Dictionary[StringName, Button] = {}
+var _main_page: VBoxContainer
+var _keys_page: VBoxContainer
+var _resume_button: Button
+var _settings_button: Button
+var _mouse_value: Label
+var _message: Label
+
+
+func _ready() -> void:
+	var root: Control = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.theme = _make_theme()
+	add_child(root)
+	var dim: ColorRect = ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(DARK, 0.85)
+	root.add_child(dim)
+	_main_page = _build_main_page()
+	root.add_child(_main_page)
+	_keys_page = _build_keys_page()
+	root.add_child(_keys_page)
+	_show_page(_main_page)
+
+
+func open() -> void:
+	visible = true
+	_show_page(_main_page)
+
+
+func close() -> void:
+	waiting_action = &""
+	visible = false
+
+
+func is_on_keys_page() -> bool:
+	return _keys_page.visible
+
+
+## 一時停止中の入力を先に受け取る。使ったら true を返す。
+## 割り当て待ちの間は、キーとマウスボタンをすべてここで使い、メニューのボタンに届かないようにする。
+func handle_input(event: InputEvent) -> bool:
+	if waiting_action != &"":
+		if not (event is InputEventKey or event is InputEventMouseButton):
+			return false
+		if event.is_pressed() and not event.is_echo():
+			_capture(event)
+		return true
+	if event.is_action_pressed("pause") and _keys_page.visible:
+		_show_page(_main_page)
+		return true
+	return false
+
+
+## 操作の割り当てを待ち始める。設定画面のボタンを押したときと、テストで使う。
+func start_waiting(action: StringName) -> void:
+	waiting_action = action
+	_message.text = tr("SETTINGS_WAITING")
+	_refresh()
+
+
+func show_keys_page() -> void:
+	_show_page(_keys_page)
+
+
+func _capture(event: InputEvent) -> void:
+	var key: InputEventKey = event as InputEventKey
+	if key and (key.physical_keycode == KEY_ESCAPE or key.keycode == KEY_ESCAPE):
+		waiting_action = &""
+		_message.text = ""
+		_refresh()
+		return
+	if not UserSettings.can_bind(event):
+		return
+	var action: StringName = waiting_action
+	waiting_action = &""
+	var swapped: StringName = UserSettings.bind(action, event)
+	_message.text = "" if swapped == &"" else tr("SETTINGS_SWAPPED").format({"action": tr(_action_key(swapped))})
+	_refresh()
+
+
+func _show_page(page: Control) -> void:
+	waiting_action = &""
+	_main_page.visible = page == _main_page
+	_keys_page.visible = page == _keys_page
+	_message.text = ""
+	_refresh()
+	if page == _main_page:
+		_resume_button.grab_focus.call_deferred()
+
+
+func _refresh() -> void:
+	for action: StringName in _key_buttons:
+		var button: Button = _key_buttons[action]
+		if action == waiting_action:
+			button.text = tr("SETTINGS_PRESS")
+			button.add_theme_color_override("font_color", YELLOW)
+		else:
+			button.text = UserSettings.describe(UserSettings.event_of(action))
+			button.remove_theme_color_override("font_color")
+	_mouse_value.text = "%d%%" % roundi(UserSettings.mouse_scale * 100.0)
+
+
+func _build_main_page() -> VBoxContainer:
+	var page: VBoxContainer = _page()
+	page.add_child(_label("PAUSE_TITLE", true))
+	_resume_button = _button("PAUSE_RESUME")
+	_resume_button.pressed.connect(resume_requested.emit)
+	page.add_child(_resume_button)
+	_settings_button = _button("PAUSE_SETTINGS")
+	_settings_button.pressed.connect(show_keys_page)
+	page.add_child(_settings_button)
+	for button: Button in [_resume_button, _settings_button]:
+		button.custom_minimum_size.x = 120
+		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	return page
+
+
+func _build_keys_page() -> VBoxContainer:
+	var page: VBoxContainer = _page()
+	page.add_child(_label("SETTINGS_TITLE", true))
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = 4
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 2)
+	for action: StringName in UserSettings.ACTIONS:
+		grid.add_child(_label(_action_key(action)))
+		var button: Button = Button.new()
+		button.custom_minimum_size.x = KEY_BUTTON_WIDTH
+		button.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		button.pressed.connect(start_waiting.bind(action))
+		_key_buttons[action] = button
+		grid.add_child(button)
+	page.add_child(grid)
+
+	var mouse_row: HBoxContainer = _row()
+	mouse_row.add_child(_label("SETTINGS_MOUSE"))
+	var slower: Button = _plain_button("<")
+	slower.pressed.connect(_change_mouse_scale.bind(-UserSettings.MOUSE_SCALE_STEP))
+	mouse_row.add_child(slower)
+	_mouse_value = Label.new()
+	_mouse_value.custom_minimum_size.x = 36
+	_mouse_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_mouse_value.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	mouse_row.add_child(_mouse_value)
+	var faster: Button = _plain_button(">")
+	faster.pressed.connect(_change_mouse_scale.bind(UserSettings.MOUSE_SCALE_STEP))
+	mouse_row.add_child(faster)
+	page.add_child(mouse_row)
+
+	var bottom_row: HBoxContainer = _row()
+	var reset: Button = _button("SETTINGS_RESET")
+	reset.pressed.connect(_reset)
+	bottom_row.add_child(reset)
+	var back: Button = _button("SETTINGS_BACK")
+	back.pressed.connect(_show_page.bind(_main_page))
+	bottom_row.add_child(back)
+	page.add_child(bottom_row)
+
+	_message = Label.new()
+	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_message.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_message.add_theme_color_override("font_color", YELLOW)
+	_message.custom_minimum_size.y = FONT_SIZE + 2
+	page.add_child(_message)
+	return page
+
+
+func _change_mouse_scale(amount: float) -> void:
+	UserSettings.set_mouse_scale(UserSettings.mouse_scale + amount)
+	_refresh()
+
+
+func _reset() -> void:
+	UserSettings.reset_to_defaults()
+	waiting_action = &""
+	_message.text = ""
+	_refresh()
+
+
+static func _action_key(action: StringName) -> String:
+	return "ACTION_" + String(action).to_upper()
+
+
+func _page() -> VBoxContainer:
+	var page: VBoxContainer = VBoxContainer.new()
+	page.set_anchors_preset(Control.PRESET_FULL_RECT)
+	page.alignment = BoxContainer.ALIGNMENT_CENTER
+	page.add_theme_constant_override("separation", 6)
+	return page
+
+
+func _row() -> HBoxContainer:
+	var row: HBoxContainer = HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 6)
+	return row
+
+
+func _label(key: String, title: bool = false) -> Label:
+	var label: Label = Label.new()
+	label.text = key
+	if title:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.add_theme_color_override("font_color", YELLOW)
+	return label
+
+
+func _button(key: String) -> Button:
+	var button: Button = Button.new()
+	button.text = key
+	return button
+
+
+func _plain_button(text: String) -> Button:
+	var button: Button = Button.new()
+	button.text = text
+	button.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	button.custom_minimum_size.x = 16
+	return button
+
+
+## 小さな画面に合う、ドット絵向けの見た目。色はパレットから選ぶ。
+func _make_theme() -> Theme:
+	var theme: Theme = Theme.new()
+	var font: SystemFont = SystemFont.new()
+	font.font_names = PackedStringArray(["MS Gothic", "Yu Gothic"])
+	font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	theme.default_font = font
+	theme.default_font_size = FONT_SIZE
+	theme.set_stylebox("normal", "Button", _box(SHADE, MID))
+	theme.set_stylebox("hover", "Button", _box(MID, MID))
+	theme.set_stylebox("pressed", "Button", _box(MID, CREAM))
+	theme.set_stylebox("disabled", "Button", _box(SHADE, SHADE))
+	theme.set_stylebox("focus", "Button", _box(Color.TRANSPARENT, CREAM))
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		theme.set_color(state, "Button", CREAM)
+	theme.set_color("font_color", "Label", CREAM)
+	return theme
+
+
+func _box(fill: Color, border: Color) -> StyleBoxFlat:
+	var box: StyleBoxFlat = StyleBoxFlat.new()
+	box.bg_color = fill
+	box.draw_center = fill.a > 0.0
+	box.border_color = border
+	box.set_border_width_all(1)
+	box.anti_aliasing = false
+	box.content_margin_left = 4
+	box.content_margin_right = 4
+	box.content_margin_top = 1
+	box.content_margin_bottom = 1
+	return box

@@ -3,6 +3,7 @@ extends SceneTree
 
 var _player: Player
 var _failures: int = 0
+const TEST_SETTINGS_PATH: String = "user://test_settings.cfg"
 
 
 func _initialize() -> void:
@@ -10,6 +11,10 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	# 本物の設定ファイルを書き換えないよう、テスト用の保存先を使う。
+	UserSettings.path = TEST_SETTINGS_PATH
+	DirAccess.remove_absolute(TEST_SETTINGS_PATH)
+	UserSettings.load_settings()
 	root.add_child((load("res://scenes/test_room.tscn") as PackedScene).instantiate())
 	_player = (load("res://scenes/player.tscn") as PackedScene).instantiate() as Player
 	root.add_child(_player)
@@ -44,6 +49,8 @@ func _run() -> void:
 		if child.name == "TestRoom":
 			child.queue_free()
 	await _seconds(0.1)
+	print("--- 設定")
+	_test_user_settings()
 	print("--- ステージの流れ")
 	await _test_stage_flow()
 	await _seconds(0.1)
@@ -52,6 +59,7 @@ func _run() -> void:
 	for i: int in 5:
 		await process_frame
 		OS.delay_msec(50)
+	DirAccess.remove_absolute(TEST_SETTINGS_PATH)
 	print("失敗: %d 件" % _failures)
 	quit(1 if _failures > 0 else 0)
 
@@ -738,6 +746,7 @@ func _test_stage_flow() -> void:
 	var weapon: Weapon = _stage_player().get_node("Camera/Weapon") as Weapon
 	var result: ResultScreen = current_scene.get_node("ResultScreen") as ResultScreen
 	_check("開始時は結果画面が出ていない", not result.visible and not paused, current_scene.get("phase"))
+	await _test_pause_menu()
 
 	# 死亡 → 何もしない
 	_click()
@@ -819,11 +828,74 @@ func _test_stage_flow() -> void:
 	_check("時間の表示", ResultScreen.format_time(75.46) == "1:15.4", ResultScreen.format_time(75.46))
 	for locale: String in ["ja", "en"]:
 		TranslationServer.set_locale(locale)
-		for key: String in ["RESULT_DEATH", "RESULT_CLEAR", "RESULT_TIME", "HINT_RETRY", "HINT_AGAIN", "HINT_EXIT_CLOSED", "HINT_DOOR_ENEMIES", "HINT_DOOR_TARGETS", "HINT_JUMP", "HINT_CROUCH", "HINT_SLIDE", "HINT_SHOOT", "HINT_WEAK_POINT"]:
+		for key: String in ["RESULT_DEATH", "RESULT_CLEAR", "RESULT_TIME", "HINT_RETRY", "HINT_AGAIN", "HINT_EXIT_CLOSED", "HINT_DOOR_ENEMIES", "HINT_DOOR_TARGETS", "HINT_JUMP", "HINT_CROUCH", "HINT_SLIDE", "HINT_SHOOT", "HINT_WEAK_POINT", "PAUSE_TITLE", "PAUSE_RESUME", "PAUSE_SETTINGS", "SETTINGS_TITLE", "SETTINGS_MOUSE", "SETTINGS_RESET", "SETTINGS_BACK", "SETTINGS_PRESS", "SETTINGS_WAITING", "SETTINGS_SWAPPED", "MOUSE_BUTTON_1", "MOUSE_BUTTON_2", "MOUSE_BUTTON_3", "MOUSE_BUTTON_8", "MOUSE_BUTTON_9"] + UserSettings.ACTIONS.map(func(action: StringName) -> String: return "ACTION_" + String(action).to_upper()):
 			if tr(key) == key:
 				_check("翻訳がある", false, [locale, key])
 	current_scene.queue_free()
 
+
+
+func _key(code: Key, pressed: bool = true) -> InputEventKey:
+	var event: InputEventKey = InputEventKey.new()
+	event.keycode = code
+	event.physical_keycode = code
+	event.pressed = pressed
+	return event
+
+
+func _press_key(code: Key) -> void:
+	Input.parse_input_event(_key(code))
+	Input.parse_input_event(_key(code, false))
+	for i: int in 3:
+		await process_frame
+
+
+func _test_user_settings() -> void:
+	UserSettings.reset_to_defaults()
+	_check("初期設定ではジャンプは Space", InputMap.action_has_event(&"jump", _key(KEY_SPACE)), UserSettings.describe(UserSettings.event_of(&"jump")))
+	_check("Esc とホイールは割り当てられない", not UserSettings.can_bind(_key(KEY_ESCAPE)) and not UserSettings.can_bind(_mouse(MOUSE_BUTTON_WHEEL_UP)), "")
+	var swapped: StringName = UserSettings.bind(&"jump", _key(KEY_K))
+	_check("ジャンプを K に変えられる", swapped == &"" and InputMap.action_has_event(&"jump", _key(KEY_K)) and not InputMap.action_has_event(&"jump", _key(KEY_SPACE)), UserSettings.describe(UserSettings.event_of(&"jump")))
+	swapped = UserSettings.bind(&"jump", _key(KEY_W))
+	_check("使用中のキーを選ぶと入れ替わる", swapped == &"move_forward" and InputMap.action_has_event(&"jump", _key(KEY_W)) and InputMap.action_has_event(&"move_forward", _key(KEY_K)), swapped)
+	UserSettings.bind(&"reload", _mouse(MOUSE_BUTTON_RIGHT))
+	_check("マウスボタンも割り当てられる", InputMap.action_has_event(&"reload", _mouse(MOUSE_BUTTON_RIGHT)), UserSettings.describe(UserSettings.event_of(&"reload")))
+	UserSettings.set_mouse_scale(5.0)
+	_check("マウス感度の倍率は上限で止まる", is_equal_approx(UserSettings.mouse_scale, UserSettings.MOUSE_SCALE_MAX), UserSettings.mouse_scale)
+	UserSettings.set_mouse_scale(1.5)
+	# 保存した設定を、起動し直したつもりで読み直す。
+	UserSettings.load_settings()
+	_check("割り当てとマウス感度は保存され、次の起動でも残る", InputMap.action_has_event(&"jump", _key(KEY_W)) and InputMap.action_has_event(&"move_forward", _key(KEY_K)) and InputMap.action_has_event(&"reload", _mouse(MOUSE_BUTTON_RIGHT)) and is_equal_approx(UserSettings.mouse_scale, 1.5), [UserSettings.key_names(), UserSettings.mouse_scale])
+	var player_settings: PlayerSettings = load("res://config/player_settings.tres") as PlayerSettings
+	_check("設定ファイルの基本値は書き換えない", is_equal_approx(player_settings.mouse_sensitivity, 0.1), player_settings.mouse_sensitivity)
+	UserSettings.reset_to_defaults()
+	_check("初期設定に戻せる", InputMap.action_has_event(&"jump", _key(KEY_SPACE)) and InputMap.action_has_event(&"move_forward", _key(KEY_W)) and is_equal_approx(UserSettings.mouse_scale, 1.0), UserSettings.key_names())
+
+
+func _mouse(button: MouseButton) -> InputEventMouseButton:
+	var event: InputEventMouseButton = InputEventMouseButton.new()
+	event.button_index = button
+	event.pressed = true
+	return event
+
+
+## 一時停止メニューからキーを変え、Esc で戻る。
+func _test_pause_menu() -> void:
+	var menu: PauseMenu = current_scene.get_node("PauseMenu") as PauseMenu
+	await _press_key(KEY_ESCAPE)
+	_check("Esc で一時停止し、メニューが出る", paused and menu.visible, paused)
+	menu.show_keys_page()
+	menu.start_waiting(&"jump")
+	await _press_key(KEY_J)
+	_check("メニューで押したキーがジャンプに割り当たる", InputMap.action_has_event(&"jump", _key(KEY_J)) and menu.waiting_action == &"", UserSettings.key_names())
+	menu.start_waiting(&"crouch")
+	await _press_key(KEY_ESCAPE)
+	_check("割り当て待ちの Esc は取り消しになる", menu.waiting_action == &"" and menu.is_on_keys_page() and paused and InputMap.action_has_event(&"crouch", _key(KEY_CTRL)), UserSettings.key_names())
+	await _press_key(KEY_ESCAPE)
+	_check("キー設定で Esc を押すと、メニューの最初に戻る", not menu.is_on_keys_page() and paused, paused)
+	await _press_key(KEY_ESCAPE)
+	_check("もう一度 Esc で再開する", not paused and not menu.visible, paused)
+	UserSettings.reset_to_defaults()
 
 ## 走って目的地へ向かう。着いたら true を返す。
 func _walk_to(x: float, z: float, limit: float = 8.0) -> bool:
@@ -868,7 +940,7 @@ func _test_stage_01() -> void:
 
 	# 部屋1: 立ったままでは通れず、動作を使えば通れる。
 	_check("跳ばないと段を越えられない", not await _walk_to(0, -1, 2.0), player.global_position)
-	_check("ジャンプの案内が出る", hint.text == "HINT_JUMP", hint.text)
+	_check("ジャンプの案内が出て、キー名が入る", current_scene.get("hint_key") == "HINT_JUMP" and hint.text == tr("HINT_JUMP").format({"jump": "Space"}), hint.text)
 	Input.action_press("jump")
 	await _seconds(0.05)
 	var passed: bool = await _walk_to(0, -2.5, 3.0)
@@ -892,7 +964,7 @@ func _test_stage_01() -> void:
 	_check("銃を拾える", player.weapon.equipped, player.weapon.equipped)
 	await _walk_to(1.8, -26)
 	await _walk_to(0, -35)
-	_check("的を倒すまで扉は通れない", not await _walk_to(0, -41, 2.0) and hint.text == "HINT_DOOR_TARGETS", player.global_position)
+	_check("的を倒すまで扉は通れない", not await _walk_to(0, -41, 2.0) and current_scene.get("hint_key") == "HINT_DOOR_TARGETS", player.global_position)
 	var storage: Node = stage.get_node("Room2Storage")
 	for target: String in ["Target1", "Target2", "Target2"]:
 		(storage.get_node(target) as Target).take_damage(1000)

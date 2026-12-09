@@ -111,9 +111,9 @@ func _physics_process(delta: float) -> void:
 	_update_eye(start, step_up.y > 0.0, on_floor and is_on_floor(), delta)
 
 
-## マウスの移動量だけ視点を回す。
+## マウスの移動量だけ視点を回す。感度は、基本値にプレイヤーが設定した倍率を掛けたもの。
 func look(mouse_delta: Vector2) -> void:
-	var radians_per_count: float = deg_to_rad(settings.mouse_sensitivity)
+	var radians_per_count: float = deg_to_rad(settings.mouse_sensitivity * UserSettings.mouse_scale)
 	var limit: float = deg_to_rad(settings.max_pitch)
 	yaw = wrapf(yaw - mouse_delta.x * radians_per_count, -PI, PI)
 	pitch = clampf(pitch - mouse_delta.y * radians_per_count, -limit, limit)

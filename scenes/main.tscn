@@ -1,6 +1,7 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/main/main.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/pause_menu.tscn" id="pause"]
 [ext_resource type="PackedScene" path="res://scenes/stages/stage_01.tscn" id="2"]
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="3"]
 [ext_resource type="PackedScene" path="res://scenes/stage_exit.tscn" id="exit"]
@@ -28,31 +29,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 6)
 [node name="StageExit" parent="World" instance=ExtResource("exit")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.5, 1.2, -92.5)
 
-[node name="PauseOverlay" type="CanvasLayer" parent="."]
-layer = 10
-visible = false
-
-[node name="Dim" type="ColorRect" parent="PauseOverlay"]
-offset_right = 320.0
-offset_bottom = 180.0
-mouse_filter = 2
-color = Color(0.039, 0.039, 0.071, 0.7)
-
-[node name="BarLeft" type="ColorRect" parent="PauseOverlay"]
-offset_left = 150.0
-offset_top = 78.0
-offset_right = 157.0
-offset_bottom = 102.0
-mouse_filter = 2
-color = Color(0.957, 0.941, 0.878, 1)
-
-[node name="BarRight" type="ColorRect" parent="PauseOverlay"]
-offset_left = 163.0
-offset_top = 78.0
-offset_right = 170.0
-offset_bottom = 102.0
-mouse_filter = 2
-color = Color(0.957, 0.941, 0.878, 1)
+[node name="PauseMenu" parent="." instance=ExtResource("pause")]
 
 [node name="HintLayer" type="CanvasLayer" parent="."]
 layer = 3
@@ -69,5 +46,6 @@ theme_override_fonts/font = SubResource("hint_font")
 theme_override_font_sizes/font_size = 12
 text = "HINT_EXIT_CLOSED"
 horizontal_alignment = 1
+auto_translate_mode = 2
 
 [node name="ResultScreen" parent="." instance=ExtResource("result")]
