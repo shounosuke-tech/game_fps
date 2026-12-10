@@ -53,6 +53,7 @@ func _run() -> void:
 	print("--- 対戦")
 	_test_versus_rules()
 	_test_bot_brain()
+	_test_net_parts()
 	await _test_versus_combat()
 	# 音の再生中に終了するとエラーになるため、片付けて音声処理を待つ。
 	_player.queue_free()
@@ -69,6 +70,9 @@ func _run() -> void:
 	await _test_stage_01()
 	print("--- 対戦の試合")
 	await _test_versus_match()
+	print("--- 通信")
+	await _test_net_session()
+	await _test_net_match()
 	await _seconds(0.3)
 	for i: int in 5:
 		await process_frame
@@ -1523,6 +1527,9 @@ func _test_versus_match() -> void:
 	var title: Title = current_scene as Title
 	_check("タイトル画面から始まる", title != null and ProjectSettings.get_setting("application/run/main_scene") == Title.SCENE_PATH, current_scene)
 	title.versus_button.pressed.emit()
+	await _seconds(0.1)
+	_check("対戦を選ぶと、遊び方を選ぶ画面になる", title.bots_button.is_visible_in_tree() and title.host_button.is_visible_in_tree() and title.join_button.is_visible_in_tree() and not title.single_button.is_visible_in_tree(), title.bots_button.is_visible_in_tree())
+	title.bots_button.pressed.emit()
 	await _seconds(1.0)
 	var main: VersusMain = _versus_main()
 	_check("対戦を選ぶと、人1人とボット7体の試合が始まる", main != null and main.players.size() == 8 and main.local_player.max_health == main.settings.player_health and main.local_player.local and main.players.filter(func(p: Player) -> bool: return p.local).size() == 1, current_scene)
@@ -1583,3 +1590,228 @@ func _test_versus_match() -> void:
 	await _seconds(0.5)
 	_check("1人用を選ぶと、ステージ1が始まる", current_scene.scene_file_path == Title.SINGLE_SCENE_PATH, current_scene.scene_file_path)
 	current_scene.queue_free()
+
+
+## 通信の部品 (入力の詰め方、入力の列、先に動かした記録、体の位置の記録、巻き戻しの当たり)。
+func _test_net_parts() -> void:
+	var input: PlayerInput = PlayerInput.new()
+	input.move = Vector2(0.5, -1.0)
+	input.jump_pressed = true
+	input.aim = true
+	input.shoot_pressed = true
+	input.lean = -1.0
+	var packet: Array = NetInput.encode(7, input, 1.5, -0.2, 3.25)
+	var copy: PlayerInput = PlayerInput.new()
+	NetInput.apply(packet, copy)
+	_check("入力を詰めて戻すと、同じ入力になる", NetInput.is_valid(packet) and NetInput.seq_of(packet) == 7 and copy.jump_pressed and copy.aim and copy.shoot_pressed and not copy.sprint and copy.lean == -1.0 and copy.move.is_equal_approx(input.move.limit_length(1.0)) and NetInput.yaw_of(packet) == 1.5 and NetInput.view_time_of(packet) == 3.25, packet)
+	_check("形の違う入力は受け取らない", not NetInput.is_valid([1, 2, 3]) and not NetInput.is_valid("x") and not NetInput.is_valid([0, NAN, 0, 0, 0, 0, 0, 0]), "")
+
+	var queue: InputQueue = InputQueue.new()
+	_check("何も届いていなければ、入力は空", queue.next().is_empty(), "")
+	var packets: Array[Array] = []
+	for seq: int in range(1, 6):
+		packets.append(NetInput.encode(seq, input, 0.0, 0.0, 0.0))
+	# 重ねて送った分は1回だけ使い、順番どおりに使う。
+	queue.push(packets[1])
+	queue.push(packets[0])
+	queue.push(packets[1])
+	var order: Array[int] = [NetInput.seq_of(queue.next()), NetInput.seq_of(queue.next())]
+	_check("入力は番号の順に1回ずつ使う", order == [1, 2] and queue.waiting_count() == 0, order)
+	_check("届かない間は空を返し、繰り返さない", queue.next().is_empty() and queue.last_seq == 2, queue.last_seq)
+	queue.push(packets[0])
+	queue.push(packets[4])
+	_check("古い入力は捨て、抜けた番号は飛ばす", NetInput.seq_of(queue.next()) == 5 and queue.waiting_count() == 0, queue.last_seq)
+	for seq: int in range(10, 20):
+		queue.push(NetInput.encode(seq, input, 0.0, 0.0, 0.0))
+	_check("たまりすぎたら、古い分を飛ばす", NetInput.seq_of(queue.next()) == 20 - InputQueue.MAX_WAITING and queue.waiting_count() == InputQueue.MAX_WAITING - 1, queue.last_seq)
+
+	var prediction: Prediction = Prediction.new()
+	for seq: int in 5:
+		prediction.record(seq, Vector3(seq, 0, 0))
+	var small: Vector3 = prediction.correction(1, Vector3(1.1, 0, 0), 0.3)
+	var large: Vector3 = prediction.correction(2, Vector3(3, 0, 0), 0.3)
+	_check("小さなずれは直さず、大きなずれは直す", small == Vector3.ZERO and large.is_equal_approx(Vector3(1, 0, 0)) and prediction.size() == 2, [small, large])
+	var later: Vector3 = prediction.correction(3, Vector3(4, 0, 0), 0.3)
+	_check("直したら、後の記録も同じだけずらす", later == Vector3.ZERO, later)
+
+	var history: PoseHistory = PoseHistory.new()
+	history.add(PoseHistory.Pose.new(1.0, Vector3(0, 0, 0), 0.0, 0.0, 1.8, true, 0))
+	history.add(PoseHistory.Pose.new(1.4, Vector3(4, 0, 0), 0.0, 0.0, 1.8, true, 0))
+	history.add(PoseHistory.Pose.new(1.8, Vector3(20, 0, 0), 0.0, 0.0, 1.8, true, 1))
+	_check("記録の間の時刻は、前後から求める", history.sample(1.2).position.is_equal_approx(Vector3(2, 0, 0)) and history.sample(0.0).position == Vector3.ZERO and history.sample(9.0).position.x == 20.0, history.sample(1.2).position)
+	_check("生き返る前と後の間は補わない", history.sample(1.6).position.x == 20.0, history.sample(1.6).position)
+
+	var pose: PoseHistory.Pose = PoseHistory.Pose.new(0.0, Vector3(0, 0, -10), 0.0, 0.0, 1.8, true, 0)
+	var eye: Vector3 = Vector3(0, 1.0, 0)
+	var body_hit: Array = LagCompensation.hit_body(eye, Vector3.FORWARD, 100.0, pose)
+	var head_hit: Array = LagCompensation.hit_body(eye, eye.direction_to(Vector3(0, 1.6, -10)), 100.0, pose)
+	var miss: Array = LagCompensation.hit_body(eye, eye.direction_to(Vector3(0.6, 1.0, -10)), 100.0, pose)
+	var short: Array = LagCompensation.hit_body(eye, Vector3.FORWARD, 5.0, pose)
+	_check("巻き戻した体に、胴と頭の当たりを計算する", body_hit.size() == 2 and not body_hit[1] and absf(body_hit[0] - 9.65) < 0.01 and head_hit.size() == 2 and head_hit[1], [body_hit, head_hit])
+	_check("体の外や、届かない距離では当たらない", miss.is_empty() and short.is_empty(), [miss, short])
+	pose.alive = false
+	_check("倒れている体には当たらない", LagCompensation.hit_body(eye, Vector3.FORWARD, 100.0, pose).is_empty(), "")
+
+
+## 通信のつながり (版の確認、届くまでの遅れ、抜けたときの知らせ)。
+func _test_net_session() -> void:
+	var settings: NetSettings = (load("res://config/net_settings.tres") as NetSettings).duplicate()
+	settings.simulated_latency = 0.05
+	var host: NetSession = NetSession.new(settings)
+	root.add_child(host)
+	_check("部屋を立てられる", host.host(7787, "127.0.0.1") == OK, "")
+	var events: Array[String] = []
+	var received: Array[float] = []
+	host.peer_joined.connect(func(_id: int) -> void: events.append("joined"))
+	host.peer_left.connect(func(_id: int) -> void: events.append("left"))
+	host.message.connect(func(_from: int, kind: String, _data: Variant) -> void:
+		if kind == "ping":
+			received.append(host.time)
+	)
+
+	var old: NetSession = NetSession.new(settings)
+	old.version = "old"
+	root.add_child(old)
+	var reasons: Array[String] = []
+	old.join_failed.connect(func(reason: String) -> void: reasons.append(reason))
+	old.join("127.0.0.1", 7787)
+	await _until(func() -> bool: return not reasons.is_empty(), 3.0)
+	_check("版が違うと部屋に入れない", reasons == ["NET_VERSION"] and events.is_empty(), reasons)
+	old.queue_free()
+
+	var client: NetSession = NetSession.new(settings)
+	root.add_child(client)
+	var joined: Array[bool] = [false]
+	client.joined.connect(func() -> void: joined[0] = true)
+	client.join("127.0.0.1", 7787)
+	await _until(func() -> bool: return joined[0], 3.0)
+	_check("同じ版なら部屋に入れる", joined[0] and events == ["joined"] and host.peers().size() == 1, events)
+	var sent_at: float = host.time
+	client.send(0, "ping", null)
+	await _until(func() -> bool: return not received.is_empty(), 2.0)
+	_check("試験用の遅れの分だけ遅れて届く", not received.is_empty() and received[0] - sent_at >= 0.05 - 0.001, received)
+	client.queue_free()
+	await _until(func() -> bool: return events.has("left"), 3.0)
+	_check("参加者が抜けると、部屋に知らせが来る", events.has("left") and host.peers().is_empty(), events)
+	host.queue_free()
+	await _seconds(0.1)
+
+
+## 部屋と参加者を、同じプログラムの別々の世界に並べて試合をする。
+func _test_net_match() -> void:
+	var versus: VersusSettings = (load("res://config/versus_settings.tres") as VersusSettings).duplicate()
+	versus.bot_count = 1
+	versus.respawn_delay = 0.5
+	var net: NetSettings = (load("res://config/net_settings.tres") as NetSettings).duplicate()
+	net.simulated_latency = 0.05
+	var scene: PackedScene = load(Title.VERSUS_SCENE_PATH) as PackedScene
+	var mains: Array[VersusMain] = []
+	for mode: VersusMain.Mode in [VersusMain.Mode.HOST, VersusMain.Mode.CLIENT]:
+		var view: SubViewport = SubViewport.new()
+		view.own_world_3d = true
+		view.size = Vector2i(320, 180)
+		root.add_child(view)
+		VersusMain.next_mode = mode
+		VersusMain.next_address = "127.0.0.1"
+		var main: VersusMain = scene.instantiate() as VersusMain
+		main.settings = versus
+		main.net_settings = net
+		main.port = 7788
+		main.bind_address = "127.0.0.1"
+		main.server_only = mode == VersusMain.Mode.HOST
+		main.read_device = false
+		view.add_child(main)
+		mains.append(main)
+	VersusMain.next_mode = VersusMain.Mode.OFFLINE
+	var host: VersusMain = mains[0]
+	var client: VersusMain = mains[1]
+	await _until(func() -> bool: return client.phase == VersusMain.Phase.LOBBY, 3.0)
+	_check("部屋に入ると、待合室で開始を待つ", host.phase == VersusMain.Phase.LOBBY and client.phase == VersusMain.Phase.LOBBY and host.session.peers().size() == 1, [host.phase, client.phase])
+	host._start_match()
+	await _until(func() -> bool: return client.phase == VersusMain.Phase.PLAYING, 2.0)
+	var me: Player = client.local_player
+	_check("試合が始まると、人とボットで枠が埋まる", client.players.size() == 2 and host.players.size() == 2 and me != null and client.my_slot == 0 and me.simulate and not client.players[1].simulate and host.owners[0] == client.session.my_id() and host.owners[1] == VersusMain.BOT_OWNER, [client.players.size(), client.my_slot])
+	_check("部屋の、参加者の体は入力で動く", host.players[0].local == false and host.players[0].device_input == false and host._queues.has(0), host._queues.keys())
+
+	# 的にする体: ボットの頭脳を外し、部屋の側で入力を入れて動かす。
+	var target: Player = host.players[1]
+	target.get_node("Bot").free()
+	target.input.clear()
+	var me_on_host: Player = host.players[0]
+	for player: Player in [me, me_on_host]:
+		player.global_position = Vector3(-20, 0, -16)
+		player.yaw = -PI / 2.0
+		player.velocity = Vector3.ZERO
+	target.global_position = Vector3(-12, 0, -8)
+	target.yaw = 0.0
+	client._prediction.clear()
+	await _seconds(0.5)
+
+	# 自分の体は入力したらすぐ動き、少し遅れて部屋の計算も同じ所に来る。
+	var start: Vector3 = me.global_position
+	var host_start: Vector3 = me_on_host.global_position
+	me.input.move = Vector2(0, -1)
+	await physics_frame
+	await physics_frame
+	var moved_now: float = me.global_position.distance_to(start)
+	var host_moved_now: float = me_on_host.global_position.distance_to(host_start)
+	_check("自分の体は、入力したその場で動く (部屋はまだ)", moved_now > 0.03 and host_moved_now < 0.001, [moved_now, host_moved_now])
+	await _seconds(0.6)
+	me.input.move = Vector2.ZERO
+	await _seconds(0.6)
+	var gap: float = me.global_position.distance_to(me_on_host.global_position)
+	_check("止まると、部屋の計算と自分の体が同じ所に来る", gap < 0.05 and me.global_position.distance_to(start) > 1.5, [gap, me.global_position])
+
+	# 横へ走る相手を、自分の画面に映っている位置で撃つと、部屋でも当たる。
+	target.input.move = Vector2(0, -1)
+	var landed: Array[bool] = []
+	me.weapon.shot_landed.connect(func(damaged: bool, _downed: bool, _weak: bool) -> void: landed.append(damaged))
+	await _seconds(0.5)
+	var puppet: Player = client.players[1]
+	var aim: Vector3 = me.eye_position().direction_to(puppet.body_center())
+	me.yaw = atan2(-aim.x, -aim.z)
+	me.pitch = asin(aim.y)
+	var behind: float = Vector2(target.global_position.x - puppet.global_position.x, target.global_position.z - puppet.global_position.z).length()
+	me.input.shoot_pressed = true
+	await _seconds(0.4)
+	target.input.move = Vector2.ZERO
+	_check("見えている相手は、部屋より遅れて映る", behind > LagCompensation.BODY_RADIUS, behind)
+	_check("遅れて映った相手を撃っても、部屋で当たる", target.health < versus.player_health and landed.has(true), [target.health, landed])
+	_check("部屋で減った体力が、参加者の画面にも届く", puppet.health == target.health, [puppet.health, target.health])
+
+	# 部屋で倒すと、得点、倒した知らせ、落ちた弾、復活が参加者に届く。
+	target.take_damage(1000, me_on_host)
+	await _seconds(0.3)
+	_check("倒した記録が参加者に届く", client.rules.score(0) == 1 and host.rules.score(0) == 1 and client._drops.size() == 1 and puppet.health == 0, [client.rules.score(0), client._drops.size(), puppet.health])
+	await _seconds(0.6)
+	_check("相手が生き返ると、参加者の画面でも生き返る", puppet.health == versus.player_health and client._lives[1] == 1 and target.health == versus.player_health, [puppet.health, client._lives])
+	me_on_host.take_damage(1000, target)
+	await _seconds(0.3)
+	_check("自分が倒されると、倒した相手が出る", me.health == 0 and client._hud.down_label.text.contains(client.display_name(puppet)), [me.health, client._hud.down_label.text])
+	await _seconds(0.6)
+	_check("自分も決めた時間で生き返る", me.health == versus.player_health and client._hud.down_label.text == "" and me.global_position.distance_to(me_on_host.global_position) < 0.5, [me.health, me.global_position])
+
+	# 試合中は、新しく部屋に入れない。
+	var late: NetSession = NetSession.new(net)
+	root.add_child(late)
+	var reasons: Array[String] = []
+	late.join_failed.connect(func(reason: String) -> void: reasons.append(reason))
+	late.join("127.0.0.1", 7788)
+	await _until(func() -> bool: return not reasons.is_empty(), 3.0)
+	_check("試合中は部屋に入れない", reasons == ["NET_IN_MATCH"], reasons)
+	late.queue_free()
+
+	# 参加者が抜けると、その枠はボットが引き継ぐ。
+	client.get_parent().queue_free()
+	await _until(func() -> bool: return host.owners[0] == VersusMain.BOT_OWNER, 3.0)
+	_check("抜けた人の枠は、ボットが引き継ぐ", host.owners[0] == VersusMain.BOT_OWNER and me_on_host.has_node("Bot"), host.owners)
+	host.get_parent().queue_free()
+	await _seconds(0.2)
+
+
+## 条件が満たされるか、limit 秒たつまで待つ。
+func _until(condition: Callable, limit: float) -> void:
+	var ticks: int = 0
+	while not condition.call() and ticks < limit * Engine.physics_ticks_per_second:
+		await physics_frame
+		ticks += 1

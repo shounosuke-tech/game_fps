@@ -4,6 +4,8 @@ extends Node3D
 
 ## 弾が何かに当たったとき。damaged は敵や的なら true、weak は弱点に当たったなら true。
 signal shot_landed(damaged: bool, downed: bool, weak: bool)
+## 撃ったとき。通信で、他の人の画面に撃った様子を出すために使う。
+signal fired
 
 const IMPACT_SCENE: PackedScene = preload("res://scenes/impact.tscn")
 const FLASH_TIME: float = 0.05
@@ -18,6 +20,10 @@ const WALL_COLOR: Color = Color("f4f0e0")
 var state: WeaponState
 ## 銃を持っているか。持っていない間は撃てない。
 var equipped: bool = true
+## 弾の当たり先を決める処理。空なら、今の物理の世界へ光線を飛ばす。
+## 通信では、部屋が撃った人の画面に合わせて巻き戻して決めたり、参加者の画面では壁だけに当てたりする。
+## 受け取るのは (撃つ位置, 届く先)、返すのは intersect_ray と同じ形の辞書。
+var resolver: Callable = Callable()
 
 var _kick: float = 0.0
 var _flash_left: float = 0.0
@@ -111,13 +117,11 @@ func reload() -> void:
 
 func _fire() -> void:
 	# 反動を加える前の、いま画面に見えている向きへ撃つ。
-	var from: Vector3 = global_position
-	var to: Vector3 = from - global_basis.z * settings.max_range
-	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		from, to, 0b11, _player.own_rids()
-	)
-	query.collide_with_areas = true
-	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+	# カメラは描画のたびに動くので、物理の更新の時点の目の位置と向きを、体から直接もらう。
+	var from: Vector3 = _player.eye_position()
+	var to: Vector3 = from + _player.aim_direction() * settings.max_range
+	var hit: Dictionary = resolver.call(from, to) if resolver.is_valid() else cast(from, to, 0b11)
+	fired.emit()
 
 	if _player.local:
 		_shoot_sound.play()
@@ -131,6 +135,30 @@ func _fire() -> void:
 	_player.add_recoil(settings.recoil_angle * steady, settings.recoil_recovery_time)
 	if not hit.is_empty():
 		_land(hit)
+
+
+## 今の物理の世界で、from から to へ光線を飛ばす。自分の体には当たらない。
+func cast(from: Vector3, to: Vector3, mask: int) -> Dictionary:
+	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from, to, mask, _player.own_rids())
+	query.collide_with_areas = true
+	return get_world_3d().direct_space_state.intersect_ray(query)
+
+
+## 通信: 他の人が撃った様子 (音と光) だけを出す。
+func show_remote_fire() -> void:
+	_shoot_sound_3d.play()
+	_flash_left = FLASH_TIME
+
+
+## 通信: 部屋が「当たった」と知らせてきたとき、当たった音と照準の印を出す。
+func confirm_hit(downed: bool, weak: bool) -> void:
+	if weak:
+		_play(_headshot_sound)
+	if downed:
+		_play(_down_sound)
+	elif not weak:
+		_play(_hit_sound)
+	shot_landed.emit(true, downed, weak)
 
 
 func _land(hit: Dictionary) -> void:

@@ -1,6 +1,6 @@
 class_name Title
 extends Control
-## タイトル画面。1人用か対戦かを選ぶ。
+## タイトル画面。1人用か対戦かを選ぶ。対戦では、ボットと遊ぶ、部屋を立てる、部屋に入るを選ぶ。
 
 const SCENE_PATH: String = "res://scenes/title.tscn"
 const SINGLE_SCENE_PATH: String = "res://scenes/main.tscn"
@@ -10,6 +10,13 @@ const BUTTON_WIDTH: int = 140
 
 var single_button: Button
 var versus_button: Button
+## 対戦の選び方
+var bots_button: Button
+var host_button: Button
+var join_button: Button
+var address_edit: LineEdit
+var _main_page: VBoxContainer
+var _versus_page: VBoxContainer
 
 
 ## どの画面からでも、タイトル画面へ戻る。
@@ -29,11 +36,8 @@ func _ready() -> void:
 	background.set_anchors_preset(Control.PRESET_FULL_RECT)
 	background.color = Color("0a0a12")
 	add_child(background)
-	var page: VBoxContainer = VBoxContainer.new()
-	page.set_anchors_preset(Control.PRESET_FULL_RECT)
-	page.alignment = BoxContainer.ALIGNMENT_CENTER
-	page.add_theme_constant_override("separation", 6)
-	add_child(page)
+	var page: VBoxContainer = _page()
+	_main_page = page
 	var name_label: Label = Label.new()
 	name_label.text = "TITLE_NAME"
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -42,10 +46,11 @@ func _ready() -> void:
 	single_button = _button(page, "TITLE_SINGLE")
 	single_button.pressed.connect(_start.bind(SINGLE_SCENE_PATH))
 	versus_button = _button(page, "TITLE_VERSUS")
-	versus_button.pressed.connect(_start.bind(VERSUS_SCENE_PATH))
+	versus_button.pressed.connect(_show_versus.bind(true))
 	var quit_button: Button = _button(page, "TITLE_QUIT")
 	quit_button.pressed.connect(get_tree().quit)
 	single_button.grab_focus.call_deferred()
+	_build_versus_page()
 
 
 func _button(page: VBoxContainer, key: String) -> Button:
@@ -59,3 +64,60 @@ func _button(page: VBoxContainer, key: String) -> Button:
 
 func _start(path: String) -> void:
 	get_tree().change_scene_to_file.call_deferred(path)
+
+
+func _page() -> VBoxContainer:
+	var page: VBoxContainer = VBoxContainer.new()
+	page.set_anchors_preset(Control.PRESET_FULL_RECT)
+	page.alignment = BoxContainer.ALIGNMENT_CENTER
+	page.add_theme_constant_override("separation", 6)
+	add_child(page)
+	return page
+
+
+func _build_versus_page() -> void:
+	var page: VBoxContainer = _page()
+	_versus_page = page
+	page.hide()
+	var heading: Label = Label.new()
+	heading.text = "TITLE_VERSUS"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_color_override("font_color", YELLOW)
+	page.add_child(heading)
+	bots_button = _button(page, "TITLE_WITH_BOTS")
+	bots_button.pressed.connect(_start_versus.bind(VersusMain.Mode.OFFLINE))
+	host_button = _button(page, "TITLE_HOST")
+	host_button.pressed.connect(_start_versus.bind(VersusMain.Mode.HOST))
+	var row: HBoxContainer = HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 4)
+	page.add_child(row)
+	address_edit = LineEdit.new()
+	address_edit.text = VersusMain.next_address
+	address_edit.placeholder_text = "TITLE_ADDRESS"
+	address_edit.custom_minimum_size.x = BUTTON_WIDTH - 50
+	address_edit.text_submitted.connect(func(_text: String) -> void: _start_versus(VersusMain.Mode.CLIENT))
+	row.add_child(address_edit)
+	join_button = Button.new()
+	join_button.text = "TITLE_JOIN"
+	row.add_child(join_button)
+	join_button.pressed.connect(_start_versus.bind(VersusMain.Mode.CLIENT))
+	var back_button: Button = _button(page, "TITLE_BACK")
+	back_button.pressed.connect(_show_versus.bind(false))
+
+
+func _show_versus(show: bool) -> void:
+	_main_page.visible = not show
+	_versus_page.visible = show
+	if show:
+		bots_button.grab_focus.call_deferred()
+	else:
+		versus_button.grab_focus.call_deferred()
+
+
+func _start_versus(mode: VersusMain.Mode) -> void:
+	VersusMain.next_mode = mode
+	VersusMain.next_address = address_edit.text.strip_edges()
+	if VersusMain.next_address.is_empty():
+		VersusMain.next_address = "127.0.0.1"
+	_start(VERSUS_SCENE_PATH)

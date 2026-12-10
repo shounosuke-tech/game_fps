@@ -111,7 +111,7 @@ func _pick_goal() -> void:
 		var nearest: Node3D = null
 		for node: Node in get_tree().get_nodes_in_group("pickups"):
 			var pickup: Node3D = node as Node3D
-			if pickup.is_queued_for_deletion():
+			if pickup.get_world_3d() != _player.get_world_3d() or pickup.is_queued_for_deletion():
 				continue
 			if nearest == null or _distance(pickup) < _distance(nearest):
 				nearest = pickup
@@ -181,7 +181,7 @@ func _find_target() -> Player:
 	var best_distance: float = INF
 	for node: Node in get_tree().get_nodes_in_group("versus_players"):
 		var other: Player = node as Player
-		if other == _player or other.health <= 0:
+		if other == _player or other.health <= 0 or other.get_world_3d() != _player.get_world_3d():
 			continue
 		if not _can_see(other, other == target):
 			continue

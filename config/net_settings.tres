@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="NetSettings" format=3]
+
+[ext_resource type="Script" path="res://scripts/net/net_settings.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+port = 7777
+max_players = 8
+snapshot_rate = 30
+interpolation_delay = 0.08
+max_rewind = 0.2
+correction_threshold = 0.3
+simulated_latency = 0.0

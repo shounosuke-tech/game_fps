@@ -37,6 +37,11 @@ const HEAD_DROP: float = 0.2
 ## この PC の人が操作するなら true。ボットや通信の相手なら false にし、カメラと画面表示を使わない。
 @export var local: bool = true
 
+## 体の動きをこの PC で計算するなら true。通信の相手の体 (届いた位置を映すだけ) なら false。
+var simulate: bool = true
+## local のとき、キーボードとマウスを自分で読むなら true。対戦では、試合の側が読んで input に入れる。
+var device_input: bool = true
+
 ## 持っているスキル。部屋5の台で1つ選ぶ。
 var skill: Skill.Id = Skill.Id.NONE
 ## 体を動かす入力。local なら毎回キーボードとマウスから読む。
@@ -145,7 +150,9 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if local:
+	if not simulate:
+		return
+	if local and device_input:
 		input.read_local()
 	var jump_pressed: bool = input.jump_pressed
 	input.jump_pressed = false
@@ -250,13 +257,66 @@ func take_damage(amount: int, source: Node = null) -> bool:
 	damaged.emit()
 	if health > 0:
 		return false
+	_go_down()
+	return true
+
+
+func _go_down() -> void:
 	# 対戦用の体は、倒れたら弾にも他の人にも当たらない。
 	if not _hitboxes.is_empty():
 		collision_layer = 0
 		for hitbox: Hitbox in _hitboxes:
 			hitbox.collision_layer = 0
 	died.emit()
-	return true
+
+
+## 通信: 部屋が決めた体力を反映する。減っていれば被弾の知らせを出し、0 になれば倒れる。
+func apply_server_health(value: int) -> void:
+	if value == health:
+		return
+	var was_alive: bool = health > 0
+	var hurt: bool = value < health
+	health = value
+	if hurt and was_alive:
+		if local:
+			_hurt_sound.play()
+		damaged.emit()
+	if was_alive and health <= 0:
+		_go_down()
+
+
+## 通信: 届いた位置、向き、体の高さを映す。動きの計算はしない (simulate が false の体)。
+func set_remote_pose(position_value: Vector3, yaw_value: float, pitch_value: float, height: float) -> void:
+	global_position = position_value
+	yaw = yaw_value
+	pitch = pitch_value
+	_previous_eye_height = _eye_height
+	if not is_equal_approx(_shape.height, height):
+		_shape.height = height
+		_collision.position.y = height * 0.5
+		_update_hitboxes()
+	var crouch_amount: float = inverse_lerp(_stand_height, settings.crouch_height, height)
+	_eye_height = lerpf(_stand_eye_height, settings.crouch_eye_height, crouch_amount)
+
+
+## 通信: 部屋が、参加者から届いた向きにする。向きには反動を含むので、体の側の反動は消す。
+func set_aim(yaw_value: float, pitch_value: float) -> void:
+	yaw = yaw_value
+	pitch = clampf(pitch_value, -deg_to_rad(settings.max_pitch), deg_to_rad(settings.max_pitch))
+	_recoil = 0.0
+
+
+## 画面の中心の上下の向き。見ている向きに、反動で跳ね上がった分を加える。
+func aim_pitch() -> float:
+	return minf(pitch + _recoil, deg_to_rad(settings.max_pitch))
+
+
+## 弾が当たる部位。weak なら頭、そうでなければ胴。なければ null。
+func hitbox(weak: bool) -> Hitbox:
+	for box: Hitbox in _hitboxes:
+		if box.is_weak_point == weak:
+			return box
+	return null
 
 
 ## 指定した位置と向きで生き返る。体力、姿勢、銃を初期の状態に戻す。対戦モードで使う。
@@ -309,6 +369,11 @@ func heal(amount: int) -> int:
 
 func eye_position() -> Vector3:
 	return global_position + Vector3.UP * _eye_height + _lean_vector(_lean)
+
+
+## 画面の中心の向き (長さ 1)。見ている向きに、反動で跳ね上がった分を加える。
+func aim_direction() -> Vector3:
+	return Basis.from_euler(Vector3(aim_pitch(), yaw, 0.0)) * Vector3.FORWARD
 
 
 func body_center() -> Vector3:

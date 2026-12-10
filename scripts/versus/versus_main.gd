@@ -1,25 +1,74 @@
 class_name VersusMain
 extends Node
-## 対戦の試合を進める。参加者 (人1人とボット) を出し、倒した記録、復活、終わりと結果を扱う。
-## 今は通信なし (この PC の中だけ)。
+## 対戦の試合を進める。参加者 (人とボット) を出し、倒した記録、復活、終わりと結果を扱う。
+## 遊び方は3つ。ボットと遊ぶ (通信なし)、部屋を立てる、部屋に入る。
+## 部屋を立てた人 (部屋) がすべてを決める。部屋に入った人 (参加者) は入力を送り、届いた様子を映す。
+## 参加者の自分の体だけは、入力したらすぐに動かし、部屋の計算とずれたら直す。
 
-enum Phase { PLAYING, ENDED }
+enum Mode { OFFLINE, HOST, CLIENT }
+## CONNECTING: 部屋に入ろうとしている。LOBBY: 試合の開始を待っている。
+## CLOSED: つながらなかった、または切れた。
+enum Phase { CONNECTING, LOBBY, PLAYING, ENDED, CLOSED }
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/versus/versus_player.tscn")
 const DROP_SCENE: PackedScene = preload("res://scenes/dropped_ammo.tscn")
+## 参加者が、入力と一緒に送る直前の入力の数。どれかが落ちても届くようにする
+const INPUT_REDUNDANCY: int = 4
+## 部屋のボットの持ち主の番号
+const BOT_OWNER: int = 0
+
+## タイトル画面で選んだ遊び方。次に作る試合の画面が読む。
+static var next_mode: Mode = Mode.OFFLINE
+static var next_address: String = "127.0.0.1"
 
 @export var settings: VersusSettings
 @export var bot_settings: BotSettings
+@export var net_settings: NetSettings
+
+var mode: Mode = next_mode
+## 部屋に入るときの相手の住所
+var address: String = next_address
+## 待ち受けと接続の番号。0 なら net_settings の番号
+var port: int = 0
+## 部屋が待ち受ける住所。"*" ならすべて
+var bind_address: String = "*"
+## 試験用: 部屋を立てた人が自分では遊ばない
+var server_only: bool = false
+## 試験用: false ならキーボードとマウスを読まない (試験が入力を入れる)
+var read_device: bool = true
+var session: NetSession
 
 var rules: VersusRules
 var phase: Phase = Phase.PLAYING
-## 参加者。並びの番号が、決まり (rules) の番号と同じ。
+## 参加者。並びの番号 (枠) が、決まり (rules) の番号と同じ。
 var players: Array[Player] = []
+## 枠ごとの持ち主。BOT_OWNER ならボット、それ以外は通信の番号 (部屋を立てた人は 1)。
+var owners: Array[int] = []
 var local_player: Player
+var my_slot: int = -1
 var random: RandomNumberGenerator = RandomNumberGenerator.new()
 
 ## 倒れた人と、生き返るまでの残り時間
 var _respawn_left: Dictionary[Player, float] = {}
+## 枠ごとの、生き返った回数
+var _lives: Array[int] = []
+## 枠ごとの体の位置の記録。部屋は弾の巻き戻しに、参加者は他の人をなめらかに映すのに使う
+var _histories: Array[PoseHistory] = []
+## 床に落ちた弾。番号で部屋と参加者の物を対応させる
+var _drops: Dictionary[int, ItemPickup] = {}
+var _next_drop_id: int = 0
+var _paused: bool = false
+# 部屋だけが使う
+var _queues: Dictionary[int, InputQueue] = {}
+var _view_times: Dictionary[int, float] = {}
+var _snapshot_wait: float = 0.0
+# 参加者だけが使う
+var _seq: int = 0
+var _sent: Array[Array] = []
+var _prediction: Prediction = Prediction.new()
+## 部屋の時計と自分の時計の差
+var _clock_offset: float = 0.0
+var _clock_ready: bool = false
 
 @onready var _world: Node3D = $World
 @onready var _players_node: Node3D = $World/Players
@@ -35,10 +84,29 @@ func _ready() -> void:
 	_pause_menu.quit_requested.connect(Title.go_to.bind(get_tree()))
 	_hud.again_requested.connect(_play_again)
 	_hud.title_requested.connect(Title.go_to.bind(get_tree()))
-	local_player = _add_player(true)
-	for i: int in settings.bot_count:
-		_add_player(false)
-	_set_paused(false)
+	_hud.start_requested.connect(_start_match)
+	match mode:
+		Mode.OFFLINE:
+			var list: Array[int] = [_my_id()]
+			for i: int in settings.bot_count:
+				list.append(BOT_OWNER)
+			_begin_match(list)
+			for player: Player in players:
+				player.respawn(_spawn_transform(player), settings.spawn_reserve)
+		Mode.HOST:
+			_open_session()
+			if session.host(_port(), bind_address) != OK:
+				_close_with("NET_HOST_FAILED")
+				return
+			phase = Phase.LOBBY
+			_show_lobby()
+		Mode.CLIENT:
+			_open_session()
+			phase = Phase.CONNECTING
+			if session.join(address, _port()) != OK:
+				_close_with("NET_FAILED")
+				return
+			_hud.show_lobby(tr("NET_CONNECTING").format({"address": address}), false)
 	_update_hud()
 
 
@@ -48,15 +116,15 @@ func _notification(what: int) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if phase != Phase.PLAYING or get_tree().paused:
+	if phase != Phase.PLAYING or (mode == Mode.OFFLINE and get_tree().paused):
 		return
-	for player: Player in _respawn_left.keys():
-		_respawn_left[player] -= delta
-		if _respawn_left[player] <= 0.0:
-			_respawn_left.erase(player)
-			player.respawn(_spawn_transform(player), settings.spawn_reserve)
-	if rules.advance(delta):
-		_end()
+	match mode:
+		Mode.OFFLINE:
+			_advance_match(delta)
+		Mode.HOST:
+			_host_tick(delta)
+		Mode.CLIENT:
+			_client_tick(delta)
 
 
 func _process(_delta: float) -> void:
@@ -67,7 +135,7 @@ func _process(_delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if phase != Phase.PLAYING:
 		return
-	if get_tree().paused:
+	if _paused:
 		# メニューが使わなかった Esc で再開する。クリックはメニューのボタンへ渡す。
 		if not _pause_menu.handle_input(event):
 			if event.is_action_pressed("pause"):
@@ -85,93 +153,568 @@ func _input(event: InputEvent) -> void:
 func display_name(player: Player) -> String:
 	if player == local_player:
 		return tr("VERSUS_YOU")
-	return tr("VERSUS_BOT").format({"n": players.find(player)})
+	var slot: int = players.find(player)
+	if slot < 0 or owners[slot] == BOT_OWNER:
+		return tr("VERSUS_BOT").format({"n": slot})
+	return tr("VERSUS_PLAYER").format({"n": slot + 1})
 
 
 func id_of(player: Player) -> int:
 	return players.find(player)
 
 
-func _add_player(is_local: bool) -> Player:
+func _my_id() -> int:
+	if mode == Mode.CLIENT:
+		return session.my_id()
+	if mode == Mode.HOST and server_only:
+		return -1
+	return NetSession.SERVER_ID
+
+
+func _port() -> int:
+	return port if port > 0 else net_settings.port
+
+
+func _open_session() -> void:
+	session = NetSession.new(net_settings)
+	add_child(session)
+	# 届いた知らせを、体が動く前に受け取る。
+	move_child(session, 0)
+	session.message.connect(_on_message)
+	session.peer_joined.connect(_on_peer_joined)
+	session.peer_left.connect(_on_peer_left)
+	session.joined.connect(_on_joined)
+	session.join_failed.connect(_close_with)
+	session.disconnected.connect(_close_with.bind("NET_LOST"))
+
+
+# --- 試合の始まりと終わり ---------------------------------------------------
+
+
+## 枠の持ち主の一覧から、参加者を出す。位置は呼んだ側が決める。
+func _begin_match(list: Array[int]) -> void:
+	_clear_match()
+	rules = VersusRules.new(settings)
+	for slot: int in list.size():
+		_add_player(slot, list[slot])
+	phase = Phase.PLAYING
+	_hud.hide_lobby()
+	_hud.hide_result()
+	_set_paused(false)
+
+
+func _add_player(slot: int, owner: int) -> Player:
 	var player: Player = PLAYER_SCENE.instantiate() as Player
-	player.local = is_local
+	var mine: bool = owner == _my_id()
+	player.local = mine
 	player.max_health = settings.player_health
-	player.name = "Player%d" % players.size()
-	if not is_local:
-		var bot: BotController = BotController.new()
-		bot.name = "Bot"
-		bot.settings = bot_settings
-		bot.random.seed = random.randi()
-		player.add_child(bot)
+	player.name = "Player%d" % slot
+	# 通信で遊ぶときは、自分の入力をこの画面が読んで、送ったものと同じ入力で動かす。
+	player.device_input = mode == Mode.OFFLINE
+	if mode == Mode.CLIENT and not mine:
+		player.simulate = false
+	if owner == BOT_OWNER and mode != Mode.CLIENT:
+		_add_bot(player)
 	players.append(player)
+	owners.append(owner)
+	_lives.append(0)
+	_histories.append(PoseHistory.new())
 	rules.add_player()
 	_players_node.add_child(player)
-	player.respawn(_spawn_transform(player), settings.spawn_reserve)
-	player.died.connect(_on_player_died.bind(player))
+	if mine:
+		local_player = player
+		my_slot = slot
+	if mode != Mode.CLIENT:
+		player.died.connect(_on_player_died.bind(player))
+	if mode == Mode.HOST:
+		player.weapon.fired.connect(_on_fired.bind(slot))
+		if owner != BOT_OWNER and not mine:
+			_queues[slot] = InputQueue.new()
+			player.weapon.resolver = _resolve_shot.bind(slot)
+			player.weapon.shot_landed.connect(_on_remote_landed.bind(slot))
+	elif mode == Mode.CLIENT and mine:
+		# 他の人への当たりは部屋が決める。手元では壁に当たった跡だけを出す。
+		player.weapon.resolver = func(from: Vector3, to: Vector3) -> Dictionary:
+			return player.weapon.cast(from, to, Player.WORLD_MASK)
 	return player
+
+
+func _add_bot(player: Player) -> void:
+	var bot: BotController = BotController.new()
+	bot.name = "Bot"
+	bot.settings = bot_settings
+	bot.random.seed = random.randi()
+	player.add_child(bot)
+
+
+## 今の試合の参加者と落ちた弾を消す。
+func _clear_match() -> void:
+	for player: Player in players:
+		_players_node.remove_child(player)
+		player.queue_free()
+	for drop: ItemPickup in _drops.values():
+		if is_instance_valid(drop):
+			drop.queue_free()
+	players.clear()
+	owners.clear()
+	_lives.clear()
+	_histories.clear()
+	_drops.clear()
+	_respawn_left.clear()
+	_queues.clear()
+	_view_times.clear()
+	local_player = null
+	my_slot = -1
+	_seq = 0
+	_sent.clear()
+	_prediction.clear()
+
+
+## 部屋を立てた人が「始める」を押した。人を先に、残りをボットで埋める。
+func _start_match() -> void:
+	if mode != Mode.HOST or phase != Phase.LOBBY:
+		return
+	session.closed_for_join = true
+	var list: Array[int] = []
+	if not server_only:
+		list.append(NetSession.SERVER_ID)
+	for peer: int in session.peers():
+		list.append(peer)
+	while list.size() < settings.bot_count + 1:
+		list.append(BOT_OWNER)
+	_begin_match(list)
+	var spawns: Array = []
+	for player: Player in players:
+		player.respawn(_spawn_transform(player), settings.spawn_reserve)
+		spawns.append([player.global_position, player.yaw])
+	session.send(0, "start", [list, spawns])
+
+
+func _advance_match(delta: float) -> void:
+	for player: Player in _respawn_left.keys():
+		_respawn_left[player] -= delta
+		if _respawn_left[player] <= 0.0:
+			_respawn_left.erase(player)
+			_respawn(player)
+	if rules.advance(delta):
+		_end()
+
+
+func _respawn(player: Player) -> void:
+	var slot: int = id_of(player)
+	player.respawn(_spawn_transform(player), settings.spawn_reserve)
+	_lives[slot] += 1
+	if mode == Mode.HOST:
+		session.send(0, "respawn", [slot, player.global_position, player.yaw, settings.spawn_reserve, _lives[slot]])
 
 
 ## 他の人からいちばん遠い復活地点。
 func _spawn_transform(player: Player) -> Transform3D:
-	var markers: Array[Node] = get_tree().get_nodes_in_group("spawn_points")
+	var markers: Array[Node3D] = []
 	var spots: Array[Vector3] = []
-	for marker: Node in markers:
-		spots.append((marker as Node3D).global_position)
+	for marker: Node in get_tree().get_nodes_in_group("spawn_points"):
+		if _world.is_ancestor_of(marker):
+			markers.append(marker as Node3D)
+			spots.append((marker as Node3D).global_position)
 	var others: Array[Vector3] = []
 	for other: Player in players:
 		if other != player and other.is_inside_tree() and other.health > 0:
 			others.append(other.global_position)
 	var index: int = VersusRules.choose_spawn(spots, others, random)
-	return (markers[index] as Node3D).global_transform
+	return markers[index].global_transform
 
 
 func _on_player_died(victim: Player) -> void:
 	if phase != Phase.PLAYING:
 		return
 	var killer: Player = victim.last_attacker as Player
-	rules.on_kill(id_of(killer) if killer else -1, id_of(victim))
+	var killer_slot: int = id_of(killer) if killer else -1
+	rules.on_kill(killer_slot, id_of(victim))
 	_respawn_left[victim] = settings.respawn_delay
+	if mode == Mode.HOST:
+		session.send(0, "kill", [killer_slot, id_of(victim)])
 	# 倒れた人は、拾える弾を落とす。物理の判定の途中で呼ばれるので、追加は後回しにする。
-	var drop: Node3D = DROP_SCENE.instantiate() as Node3D
-	drop.position = victim.global_position
-	_world.add_child.call_deferred(drop)
+	var id: int = _next_drop_id
+	_next_drop_id += 1
+	var drop: ItemPickup = _make_drop(id, victim.global_position)
+	drop.taken.connect(_on_drop_taken.bind(id, drop))
+	if mode == Mode.HOST:
+		session.send(0, "drop", [id, victim.global_position])
 	if killer == local_player and victim != local_player:
 		_hud.show_notice(tr("VERSUS_YOU_DOWNED").format({"name": display_name(victim)}))
 	if rules.finished:
 		_end()
 
 
+func _make_drop(id: int, at: Vector3) -> ItemPickup:
+	var drop: ItemPickup = DROP_SCENE.instantiate() as ItemPickup
+	drop.position = at
+	drop.view_only = mode == Mode.CLIENT
+	_drops[id] = drop
+	_world.add_child.call_deferred(drop)
+	return drop
+
+
+func _on_drop_taken(id: int, drop: ItemPickup) -> void:
+	_drops.erase(id)
+	if mode == Mode.HOST:
+		session.send(0, "drop_taken", [id, id_of(drop.taker), drop.ammo_given])
+
+
 func _update_hud() -> void:
-	var id: int = id_of(local_player)
-	_hud.show_status(rules.time_left, rules.score(id), rules.rank_of(id))
+	if local_player == null:
+		_hud.show_status(rules.time_left, 0, 1)
+		return
+	_hud.show_status(rules.time_left, rules.score(my_slot), rules.rank_of(my_slot))
 	var killer: Player = local_player.last_attacker as Player
 	var by: String = display_name(killer) if killer and killer != local_player else ""
 	_hud.show_down(by, _respawn_left.get(local_player, 0.0))
 
 
 func _end() -> void:
-	if phase == Phase.ENDED:
+	if phase != Phase.PLAYING:
 		return
 	phase = Phase.ENDED
 	_update_hud()
 	get_tree().paused = true
+	_paused = false
 	_pause_menu.close()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var rows: Array[Array] = []
 	for id: int in rules.ranking():
 		rows.append([rules.rank_of(id), display_name(players[id]), rules.score(id), players[id] == local_player])
-	_hud.show_result(rows)
+	_hud.show_result(rows, mode != Mode.CLIENT)
+	if mode == Mode.HOST:
+		session.send(0, "end", null)
 
 
 func _play_again() -> void:
 	get_tree().paused = false
-	get_tree().reload_current_scene.call_deferred()
+	if mode == Mode.OFFLINE:
+		get_tree().reload_current_scene.call_deferred()
+		return
+	# 通信では、つながりを保ったまま待合室へ戻る。
+	_back_to_lobby()
+	session.send(0, "lobby", null)
+
+
+func _back_to_lobby() -> void:
+	get_tree().paused = false
+	_clear_match()
+	rules = VersusRules.new(settings)
+	phase = Phase.LOBBY
+	_hud.hide_result()
+	_paused = false
+	_pause_menu.close()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if mode == Mode.HOST:
+		session.closed_for_join = false
+	_show_lobby()
+
+
+## 遊べなくなったことを知らせる。reason は翻訳キー。
+func _close_with(reason: String) -> void:
+	phase = Phase.CLOSED
+	get_tree().paused = false
+	_paused = false
+	_pause_menu.close()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_hud.hide_result()
+	_hud.show_lobby(tr(reason), false)
+
+
+func _show_lobby() -> void:
+	if mode == Mode.HOST:
+		var addresses: PackedStringArray = []
+		for ip: String in IP.get_local_addresses():
+			if ip.count(".") == 3 and not ip.begins_with("127.") and not ip.begins_with("169.254."):
+				addresses.append(ip)
+		var text: String = tr("NET_LOBBY_HOST").format({
+			"address": ", ".join(addresses) if not addresses.is_empty() else "127.0.0.1",
+			"port": _port(),
+			"count": session.peers().size() + (0 if server_only else 1),
+		})
+		_hud.show_lobby(text, true)
+	else:
+		_hud.show_lobby(tr("NET_LOBBY_WAIT").format({"count": "-"}), false)
 
 
 func _set_paused(paused: bool) -> void:
-	get_tree().paused = paused
+	_paused = paused
+	# 通信で遊ぶときは、メニューを開いても試合は止めない。
+	if mode == Mode.OFFLINE:
+		get_tree().paused = paused
 	if paused:
 		_pause_menu.open()
 	else:
 		_pause_menu.close()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
+
+
+## 通信で遊ぶとき、自分の入力を読む。メニューを開いている間は、何も押していないことにする。
+func _read_local_input() -> void:
+	if local_player == null or not read_device:
+		return
+	if _paused:
+		local_player.input.clear()
+	else:
+		local_player.input.read_local()
+
+
+# --- 部屋 ---------------------------------------------------------------
+
+
+func _host_tick(delta: float) -> void:
+	_read_local_input()
+	var now: float = session.time
+	# 前の更新で動いた後の位置を記録し、決まった間隔で全員へ送る。
+	for slot: int in players.size():
+		_histories[slot].add(_pose_of(slot, now))
+	_snapshot_wait -= delta
+	if _snapshot_wait <= 0.0:
+		_snapshot_wait += 1.0 / net_settings.snapshot_rate
+		_send_snapshot(now)
+	# 参加者から届いた入力を1つずつ使う。
+	for slot: int in _queues:
+		var packet: Array = _queues[slot].next()
+		var player: Player = players[slot]
+		# 届いていない間は止めておき、届いた入力で参加者と同じだけ動かす。
+		player.simulate = not packet.is_empty()
+		if packet.is_empty():
+			continue
+		NetInput.apply(packet, player.input)
+		if player.health > 0:
+			player.set_aim(NetInput.yaw_of(packet), NetInput.pitch_of(packet))
+		_view_times[slot] = NetInput.view_time_of(packet)
+	_advance_match(delta)
+
+
+func _pose_of(slot: int, time: float) -> PoseHistory.Pose:
+	var player: Player = players[slot]
+	return PoseHistory.Pose.new(
+		time, player.global_position, player.yaw, player.pitch, player.body_height(), player.health > 0, _lives[slot]
+	)
+
+
+func _send_snapshot(now: float) -> void:
+	var bodies: Array = []
+	for slot: int in players.size():
+		var player: Player = players[slot]
+		var ack: int = _queues[slot].last_seq if _queues.has(slot) else -1
+		bodies.append([player.global_position, player.yaw, player.pitch, player.body_height(), player.health, _lives[slot], ack])
+	session.send(0, "snap", [now, rules.time_left, bodies], false)
+
+
+## 参加者の弾の当たりを決める。壁は今の世界で、体は撃った人の画面に映っていた時刻の位置で調べる。
+func _resolve_shot(from: Vector3, to: Vector3, slot: int) -> Dictionary:
+	var shooter: Player = players[slot]
+	var hit: Dictionary = shooter.weapon.cast(from, to, Player.WORLD_MASK)
+	var direction: Vector3 = from.direction_to(to)
+	var limit: float = from.distance_to(hit["position"] if not hit.is_empty() else to)
+	var now: float = session.time
+	var time: float = clampf(_view_times.get(slot, now), now - net_settings.max_rewind, now)
+	var target: int = -1
+	var weak: bool = false
+	for other: int in players.size():
+		if other == slot or players[other].health <= 0:
+			continue
+		var pose: PoseHistory.Pose = _histories[other].sample(time)
+		if pose == null or pose.life != _lives[other]:
+			continue
+		var result: Array = LagCompensation.hit_body(from, direction, limit, pose)
+		if not result.is_empty() and result[0] < limit:
+			limit = result[0]
+			target = other
+			weak = result[1]
+	if target < 0:
+		return hit
+	return {"collider": players[target].hitbox(weak), "position": from + direction * limit, "normal": -direction}
+
+
+func _on_remote_landed(damaged: bool, downed: bool, weak: bool, slot: int) -> void:
+	if damaged and owners[slot] != BOT_OWNER:
+		session.send(owners[slot], "hit", [downed, weak])
+
+
+func _on_fired(slot: int) -> void:
+	for peer: int in session.peers():
+		if peer != owners[slot]:
+			session.send(peer, "fired", slot, false)
+
+
+func _on_peer_joined(_id: int) -> void:
+	if phase == Phase.LOBBY:
+		_show_lobby()
+		session.send(0, "lobby_count", session.peers().size() + (0 if server_only else 1))
+
+
+## 参加者が抜けた。試合中なら、その枠はボットが引き継ぐ。
+func _on_peer_left(id: int) -> void:
+	var slot: int = owners.find(id)
+	if slot >= 0:
+		owners[slot] = BOT_OWNER
+		_queues.erase(slot)
+		var player: Player = players[slot]
+		player.weapon.resolver = Callable()
+		player.input.clear()
+		player.simulate = true
+		_add_bot(player)
+		session.send(0, "left", slot)
+	if phase == Phase.LOBBY:
+		_on_peer_joined(id)
+
+
+# --- 参加者 -------------------------------------------------------------
+
+
+func _on_joined() -> void:
+	phase = Phase.LOBBY
+	_show_lobby()
+
+
+func _client_tick(delta: float) -> void:
+	_read_local_input()
+	if local_player:
+		# 前の更新で、その番号の入力で動いた後の位置を覚えておく。
+		_prediction.record(_seq, local_player.global_position)
+		_seq += 1
+		var packet: Array = NetInput.encode(
+			_seq, local_player.input, local_player.yaw, local_player.aim_pitch(), _render_time()
+		)
+		_sent.append(packet)
+		while _sent.size() > INPUT_REDUNDANCY:
+			_sent.pop_front()
+		session.send(0, "input", _sent.duplicate(), false)
+	var render: float = _render_time()
+	for slot: int in players.size():
+		if slot == my_slot:
+			continue
+		var pose: PoseHistory.Pose = _histories[slot].sample(render)
+		if pose:
+			players[slot].set_remote_pose(pose.position, pose.yaw, pose.pitch, pose.height)
+	# 倒れている時間と残り時間は、部屋から次の知らせが届くまで手元で進める。
+	for player: Player in _respawn_left.keys():
+		_respawn_left[player] = maxf(_respawn_left[player] - delta, 0.0)
+	rules.time_left = maxf(rules.time_left - delta, 0.0)
+
+
+## 他の人の体を映す時刻 (部屋の時計)。届いた位置より少し前を映し、間を補う。
+func _render_time() -> float:
+	return session.time + _clock_offset - net_settings.interpolation_delay
+
+
+func _update_clock(server_time: float) -> void:
+	var offset: float = server_time - session.time
+	# 早く届いたものほど遅れが少ないので、差が大きくなる方へはすぐ合わせる。
+	if not _clock_ready or offset > _clock_offset:
+		_clock_offset = offset
+		_clock_ready = true
+	else:
+		_clock_offset = lerpf(_clock_offset, offset, 0.05)
+
+
+func _on_message(from: int, kind: String, data: Variant) -> void:
+	if mode == Mode.HOST:
+		if kind == "input" and phase == Phase.PLAYING and typeof(data) == TYPE_ARRAY:
+			var slot: int = owners.find(from)
+			if _queues.has(slot):
+				for packet: Variant in data:
+					if NetInput.is_valid(packet):
+						_queues[slot].push(packet)
+		return
+	if from != NetSession.SERVER_ID:
+		return
+	match kind:
+		"lobby_count":
+			if phase == Phase.LOBBY:
+				_hud.show_lobby(tr("NET_LOBBY_WAIT").format({"count": int(data)}), false)
+		"start":
+			if phase == Phase.LOBBY:
+				_client_start(data)
+		"lobby":
+			if phase == Phase.PLAYING or phase == Phase.ENDED:
+				_back_to_lobby()
+	if phase != Phase.PLAYING:
+		return
+	match kind:
+		"snap":
+			_client_snapshot(data)
+		"respawn":
+			_client_respawn(data)
+		"kill":
+			_client_kill(data)
+		"fired":
+			var slot: int = int(data)
+			if slot != my_slot and slot >= 0 and slot < players.size():
+				players[slot].weapon.show_remote_fire()
+		"hit":
+			if local_player:
+				local_player.weapon.confirm_hit(bool(data[0]), bool(data[1]))
+		"drop":
+			_make_drop(int(data[0]), data[1])
+		"drop_taken":
+			var drop: ItemPickup = _drops.get(int(data[0]))
+			_drops.erase(int(data[0]))
+			var mine: bool = int(data[1]) == my_slot
+			if is_instance_valid(drop):
+				drop.take(mine)
+			if mine:
+				local_player.weapon.state.add_reserve(int(data[2]))
+		"left":
+			owners[int(data)] = BOT_OWNER
+		"end":
+			_end()
+
+
+func _client_start(data: Array) -> void:
+	var list: Array[int] = []
+	list.assign(data[0])
+	_begin_match(list)
+	_clock_ready = false
+	for slot: int in players.size():
+		var spawn: Array = data[1][slot]
+		players[slot].respawn(Transform3D(Basis(Vector3.UP, spawn[1]), spawn[0]), settings.spawn_reserve)
+
+
+func _client_snapshot(data: Array) -> void:
+	var server_time: float = data[0]
+	_update_clock(server_time)
+	rules.time_left = data[1]
+	var bodies: Array = data[2]
+	for slot: int in mini(bodies.size(), players.size()):
+		var body: Array = bodies[slot]
+		var player: Player = players[slot]
+		var life: int = body[5]
+		# 生き返る前の古い知らせは使わない。
+		if life < _lives[slot]:
+			continue
+		if slot != my_slot:
+			_histories[slot].add(PoseHistory.Pose.new(server_time, body[0], body[1], body[2], body[3], int(body[4]) > 0, life))
+		if life != _lives[slot]:
+			continue
+		player.apply_server_health(body[4])
+		if slot == my_slot and player.health > 0:
+			var fix: Vector3 = _prediction.correction(body[6], body[0], net_settings.correction_threshold)
+			if not fix.is_zero_approx():
+				player.global_position += fix
+
+
+func _client_respawn(data: Array) -> void:
+	var slot: int = data[0]
+	var player: Player = players[slot]
+	player.respawn(Transform3D(Basis(Vector3.UP, data[2]), data[1]), data[3])
+	_lives[slot] = data[4]
+	_respawn_left.erase(player)
+	_histories[slot].clear()
+	if slot == my_slot:
+		_prediction.clear()
+
+
+func _client_kill(data: Array) -> void:
+	var killer: int = data[0]
+	var victim: Player = players[int(data[1])]
+	rules.on_kill(killer, int(data[1]))
+	victim.last_attacker = players[killer] if killer >= 0 else null
+	_respawn_left[victim] = settings.respawn_delay
+	if killer == my_slot and victim != local_player:
+		_hud.show_notice(tr("VERSUS_YOU_DOWNED").format({"name": display_name(victim)}))

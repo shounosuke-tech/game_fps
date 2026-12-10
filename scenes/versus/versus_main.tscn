@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/versus/versus_main.gd" id="1"]
 [ext_resource type="Resource" path="res://config/versus_settings.tres" id="2"]
@@ -6,12 +6,14 @@
 [ext_resource type="PackedScene" path="res://scenes/versus/maps/arena_01.tscn" id="4"]
 [ext_resource type="PackedScene" path="res://scenes/pause_menu.tscn" id="5"]
 [ext_resource type="Script" path="res://scripts/versus/versus_hud.gd" id="6"]
+[ext_resource type="Resource" path="res://config/net_settings.tres" id="7"]
 
 [node name="VersusMain" type="Node"]
 process_mode = 3
 script = ExtResource("1")
 settings = ExtResource("2")
 bot_settings = ExtResource("3")
+net_settings = ExtResource("7")
 
 [node name="World" type="Node3D" parent="."]
 process_mode = 1

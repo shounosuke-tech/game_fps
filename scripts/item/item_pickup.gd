@@ -12,6 +12,12 @@ const BOB_SPEED: float = 3.0
 @export var kind: Kind = Kind.AMMO
 @export var settings: PickupSettings
 
+## 通信の参加者の画面に出す、見せるだけの物なら true。拾う判定は部屋が行う。
+var view_only: bool = false
+## 最後に拾った人と、増えた予備の弾の数。
+var taker: Player = null
+var ammo_given: int = 0
+
 var _time: float = 0.0
 var _player: Player
 
@@ -27,12 +33,13 @@ func _ready() -> void:
 
 func _physics_process(_delta: float) -> void:
 	# 満タンで拾えなかった後も、効き目が出しだい拾えるよう、重なっている間は毎回試す。
-	if not monitoring:
+	if not monitoring or view_only:
 		return
 	for body: Node3D in get_overlapping_bodies():
 		var player: Player = body as Player
 		if player and _apply(player):
-			_take()
+			taker = player
+			take(player.local)
 			return
 
 
@@ -57,13 +64,16 @@ func _give_ammo(player: Player, amount: int) -> bool:
 	# 銃を拾う前は、弾を拾えない。
 	if not player.weapon.equipped:
 		return false
-	return player.weapon.state.add_reserve(amount) > 0
+	ammo_given = player.weapon.state.add_reserve(amount)
+	return ammo_given > 0
 
 
-func _take() -> void:
+## 拾われた。見せるだけの物は、部屋から知らせが来たときに呼ぶ。
+func take(by_local_player: bool) -> void:
 	set_deferred("monitoring", false)
 	_sprite.hide()
-	_sound.play()
+	if by_local_player:
+		_sound.play()
 	taken.emit()
 	# 音を鳴らし終えてから消す。音が出ない環境でも消えるよう、再生の終わりではなく時間で決める。
 	get_tree().create_timer(_sound.stream.get_length() + 0.1).timeout.connect(queue_free)

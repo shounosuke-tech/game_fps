@@ -5,6 +5,8 @@ extends CanvasLayer
 
 signal again_requested
 signal title_requested
+## 部屋を立てた人が、待合室で「始める」を押した
+signal start_requested
 
 const CREAM: Color = Color("f4f0e0")
 const YELLOW: Color = Color("f2c14e")
@@ -18,6 +20,10 @@ var down_label: Label
 ## 自分が倒したときの知らせ
 var notice_label: Label
 var result_panel: Control
+## 通信の待合室と、つながらないときの知らせ
+var lobby_panel: Control
+var lobby_label: Label
+var start_button: Button
 var _result_rows: GridContainer
 var _again_button: Button
 var _notice_left: float = 0.0
@@ -37,6 +43,8 @@ func _ready() -> void:
 	notice_label.add_theme_color_override("font_color", YELLOW)
 	result_panel = _build_result(root)
 	result_panel.hide()
+	lobby_panel = _build_lobby(root)
+	lobby_panel.hide()
 
 
 func _process(delta: float) -> void:
@@ -64,8 +72,8 @@ func show_notice(text: String) -> void:
 	_notice_left = NOTICE_TIME
 
 
-## 試合の結果。rows は順位の順に [順位, 名前, 撃破数, 自分か]。
-func show_result(rows: Array[Array]) -> void:
+## 試合の結果。rows は順位の順に [順位, 名前, 撃破数, 自分か]。can_again が false なら「もう一度」を出さない。
+func show_result(rows: Array[Array], can_again: bool = true) -> void:
 	for child: Node in _result_rows.get_children():
 		child.queue_free()
 	for row: Array in rows:
@@ -79,7 +87,27 @@ func show_result(rows: Array[Array]) -> void:
 	down_label.text = ""
 	notice_label.hide()
 	result_panel.show()
-	_again_button.grab_focus.call_deferred()
+	_again_button.visible = can_again
+	if can_again:
+		_again_button.grab_focus.call_deferred()
+
+
+func hide_result() -> void:
+	result_panel.hide()
+	notice_label.show()
+
+
+## 待合室や、つながらないときの知らせを出す。can_start なら「始める」を出す。
+func show_lobby(text: String, can_start: bool) -> void:
+	lobby_label.text = text
+	start_button.visible = can_start
+	lobby_panel.show()
+	if can_start and not start_button.has_focus():
+		start_button.grab_focus.call_deferred()
+
+
+func hide_lobby() -> void:
+	lobby_panel.hide()
 
 
 func _label(root: Control, rect: Rect2, align: HorizontalAlignment) -> Label:
@@ -127,6 +155,38 @@ func _build_result(root: Control) -> Control:
 	_again_button.text = "VERSUS_AGAIN"
 	_again_button.pressed.connect(again_requested.emit)
 	buttons.add_child(_again_button)
+	var title_button: Button = Button.new()
+	title_button.text = "VERSUS_TO_TITLE"
+	title_button.pressed.connect(title_requested.emit)
+	buttons.add_child(title_button)
+	return panel
+
+
+func _build_lobby(root: Control) -> Control:
+	var panel: Control = Control.new()
+	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(panel)
+	var dim: ColorRect = ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = DARK
+	panel.add_child(dim)
+	var page: VBoxContainer = VBoxContainer.new()
+	page.set_anchors_preset(Control.PRESET_FULL_RECT)
+	page.alignment = BoxContainer.ALIGNMENT_CENTER
+	page.add_theme_constant_override("separation", 6)
+	panel.add_child(page)
+	lobby_label = Label.new()
+	lobby_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lobby_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	page.add_child(lobby_label)
+	var buttons: HBoxContainer = HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 6)
+	page.add_child(buttons)
+	start_button = Button.new()
+	start_button.text = "NET_START"
+	start_button.pressed.connect(start_requested.emit)
+	buttons.add_child(start_button)
 	var title_button: Button = Button.new()
 	title_button.text = "VERSUS_TO_TITLE"
 	title_button.pressed.connect(title_requested.emit)
