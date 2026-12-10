@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="VersusSettings" format=3]
+
+[ext_resource type="Script" path="res://scripts/versus/versus_settings.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+time_limit = 300.0
+score_limit = 15
+respawn_delay = 3.0
+bot_count = 7
+spawn_reserve = 16

@@ -1,0 +1,45 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="1"]
+[ext_resource type="Script" path="res://scripts/enemy/hitbox.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/versus/versus_body.gd" id="3"]
+[ext_resource type="Texture2D" path="res://assets/sprites/placeholder_versus_body.png" id="4"]
+
+[sub_resource type="SphereShape3D" id="head"]
+radius = 0.22
+
+[sub_resource type="CylinderShape3D" id="body"]
+resource_local_to_scene = true
+radius = 0.35
+height = 1.4
+
+[node name="VersusPlayer" groups=["versus_players"] instance=ExtResource("1")]
+collision_mask = 5
+
+[node name="Head" type="Area3D" parent="."]
+collision_layer = 2
+collision_mask = 0
+monitoring = false
+script = ExtResource("2")
+is_weak_point = true
+
+[node name="Shape" type="CollisionShape3D" parent="Head"]
+shape = SubResource("head")
+
+[node name="Body" type="Area3D" parent="."]
+collision_layer = 2
+collision_mask = 0
+monitoring = false
+script = ExtResource("2")
+
+[node name="Shape" type="CollisionShape3D" parent="Body"]
+shape = SubResource("body")
+
+[node name="Sprite" type="Sprite3D" parent="."]
+pixel_size = 0.0375
+billboard = 2
+alpha_cut = 1
+texture_filter = 0
+texture = ExtResource("4")
+hframes = 2
+script = ExtResource("3")

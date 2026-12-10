@@ -6,6 +6,6 @@ extends Area3D
 @export var is_weak_point: bool = false
 
 
-## この一撃で倒れたら true を返す。
-func take_damage(amount: int) -> bool:
-	return owner.call("take_damage", amount)
+## source は撃った相手。この一撃で倒れたら true を返す。
+func take_damage(amount: int, source: Node = null) -> bool:
+	return owner.call("take_damage", amount, source)

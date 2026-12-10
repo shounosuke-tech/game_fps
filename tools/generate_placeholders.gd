@@ -21,6 +21,7 @@ func _initialize() -> void:
 	_bullet_and_notice()
 	_pickups()
 	_skills()
+	_versus_body()
 	# 音: 長さ, 開始と終了の周波数, ノイズの割合, 減衰の速さ, 音量
 	_sound("shoot", [[0.26, 320.0, 45.0, 0.6, 14.0, 0.9]])
 	_sound("hit", [[0.04, 900.0, 900.0, 0.0, 20.0, 0.6], [0.07, 1350.0, 1350.0, 0.0, 30.0, 0.6]])
@@ -321,3 +322,37 @@ func _skills() -> void:
 					break
 	heart.fill_rect(Rect2i(4, 4, 2, 2), CREAM)
 	heart.save_png("res://assets/sprites/placeholder_skill_kill_heal.png")
+
+
+## 対戦の相手。作業服を着たマネキン人形が、射的銃を構える。左から、立ち姿、倒れた姿。
+func _versus_body() -> void:
+	var sheet: Image = Image.create_empty(32 * 2, 48, false, Image.FORMAT_RGBA8)
+	var e: Image = Image.create_empty(32, 48, false, Image.FORMAT_RGBA8)
+	# 脚と靴
+	_rect(e, 10, 32, 5, 14, MID)
+	_rect(e, 17, 32, 5, 14, MID)
+	_rect(e, 9, 44, 6, 4, SHADE)
+	_rect(e, 17, 44, 6, 4, SHADE)
+	# 作業服の胴と、胸の名札
+	_rect(e, 8, 15, 16, 19, MID)
+	e.fill_rect(Rect2i(10, 18, 4, 2), CREAM)
+	# 腕と、両手で構えた射的銃
+	_rect(e, 5, 16, 4, 12, MID)
+	_rect(e, 23, 16, 4, 12, MID)
+	_rect(e, 10, 23, 13, 4, YELLOW)
+	_rect(e, 20, 21, 10, 3, YELLOW)
+	_disc(e, 7, 28, 2, 2, CREAM)
+	_disc(e, 25, 28, 2, 2, CREAM)
+	# 継ぎ目のある、のっぺりした頭
+	_disc(e, 16, 8, 6.5, 7.5, CREAM)
+	e.fill_rect(Rect2i(13, 7, 2, 2), DARK)
+	e.fill_rect(Rect2i(18, 7, 2, 2), DARK)
+	e.fill_rect(Rect2i(10, 13, 13, 1), MID)
+	sheet.blit_rect(e, Rect2i(0, 0, 32, 48), Vector2i.ZERO)
+	var d: Image = Image.create_empty(32, 48, false, Image.FORMAT_RGBA8)
+	_rect(d, 6, 40, 20, 6, MID)
+	_rect(d, 2, 44, 10, 4, MID)
+	_disc(d, 27, 42, 4.5, 4, CREAM)
+	_rect(d, 12, 37, 10, 3, YELLOW)
+	sheet.blit_rect(d, Rect2i(0, 0, 32, 48), Vector2i(32, 0))
+	sheet.save_png("res://assets/sprites/placeholder_versus_body.png")

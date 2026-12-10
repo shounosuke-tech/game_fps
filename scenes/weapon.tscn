@@ -77,3 +77,8 @@ max_polyphony = 3
 stream = ExtResource("s_headshot")
 volume_db = -2.0
 max_polyphony = 3
+
+[node name="ShootSound3D" type="AudioStreamPlayer3D" parent="."]
+stream = ExtResource("s_shoot")
+max_polyphony = 3
+unit_size = 6.0

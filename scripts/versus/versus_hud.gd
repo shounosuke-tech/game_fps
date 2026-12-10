@@ -1,0 +1,134 @@
+class_name VersusHud
+extends CanvasLayer
+## 対戦の画面表示。残り時間、自分の撃破数と順位、倒した、倒されたの知らせ、試合の結果。
+## 体力と弾は、プレイヤーの画面表示 (hud.gd) が出す。
+
+signal again_requested
+signal title_requested
+
+const CREAM: Color = Color("f4f0e0")
+const YELLOW: Color = Color("f2c14e")
+const DARK: Color = Color("0a0a12")
+const NOTICE_TIME: float = 2.5
+
+var time_label: Label
+var score_label: Label
+## 倒されたときの知らせと、復活までの残り時間
+var down_label: Label
+## 自分が倒したときの知らせ
+var notice_label: Label
+var result_panel: Control
+var _result_rows: GridContainer
+var _again_button: Button
+var _notice_left: float = 0.0
+
+
+func _ready() -> void:
+	layer = 4
+	var root: Control = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = PauseMenu.make_theme()
+	add_child(root)
+	time_label = _label(root, Rect2(0, 3, 320, 14), HORIZONTAL_ALIGNMENT_CENTER)
+	score_label = _label(root, Rect2(160, 3, 156, 14), HORIZONTAL_ALIGNMENT_RIGHT)
+	down_label = _label(root, Rect2(0, 56, 320, 30), HORIZONTAL_ALIGNMENT_CENTER)
+	notice_label = _label(root, Rect2(0, 112, 320, 14), HORIZONTAL_ALIGNMENT_CENTER)
+	notice_label.add_theme_color_override("font_color", YELLOW)
+	result_panel = _build_result(root)
+	result_panel.hide()
+
+
+func _process(delta: float) -> void:
+	_notice_left = maxf(_notice_left - delta, 0.0)
+	notice_label.visible = _notice_left > 0.0
+
+
+func show_status(time_left: float, score: int, rank: int) -> void:
+	var seconds: int = ceili(time_left)
+	time_label.text = "%d:%02d" % [seconds / 60, seconds % 60]
+	score_label.text = tr("VERSUS_SCORE").format({"score": score, "rank": rank})
+
+
+## 倒れている間の表示。倒れていなければ by_name は空で、seconds は 0 以下。
+func show_down(by_name: String, seconds: float) -> void:
+	if seconds <= 0.0:
+		down_label.text = ""
+		return
+	var head: String = tr("VERSUS_DOWN") if by_name.is_empty() else tr("VERSUS_KILLED_BY").format({"name": by_name})
+	down_label.text = head + "\n" + tr("VERSUS_RESPAWN").format({"sec": ceili(seconds)})
+
+
+func show_notice(text: String) -> void:
+	notice_label.text = text
+	_notice_left = NOTICE_TIME
+
+
+## 試合の結果。rows は順位の順に [順位, 名前, 撃破数, 自分か]。
+func show_result(rows: Array[Array]) -> void:
+	for child: Node in _result_rows.get_children():
+		child.queue_free()
+	for row: Array in rows:
+		var color: Color = YELLOW if row[3] else CREAM
+		for text: String in [tr("VERSUS_RANK").format({"rank": row[0]}), str(row[1]), str(row[2])]:
+			var cell: Label = Label.new()
+			cell.text = text
+			cell.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			cell.add_theme_color_override("font_color", color)
+			_result_rows.add_child(cell)
+	down_label.text = ""
+	notice_label.hide()
+	result_panel.show()
+	_again_button.grab_focus.call_deferred()
+
+
+func _label(root: Control, rect: Rect2, align: HorizontalAlignment) -> Label:
+	var label: Label = Label.new()
+	label.position = rect.position
+	label.size = rect.size
+	label.horizontal_alignment = align
+	label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	label.add_theme_color_override("font_outline_color", DARK)
+	label.add_theme_constant_override("outline_size", 4)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(label)
+	return label
+
+
+func _build_result(root: Control) -> Control:
+	var panel: Control = Control.new()
+	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(panel)
+	var dim: ColorRect = ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(DARK, 0.85)
+	panel.add_child(dim)
+	var page: VBoxContainer = VBoxContainer.new()
+	page.set_anchors_preset(Control.PRESET_FULL_RECT)
+	page.alignment = BoxContainer.ALIGNMENT_CENTER
+	page.add_theme_constant_override("separation", 4)
+	panel.add_child(page)
+	var title: Label = Label.new()
+	title.text = "VERSUS_RESULT"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_color_override("font_color", YELLOW)
+	page.add_child(title)
+	_result_rows = GridContainer.new()
+	_result_rows.columns = 3
+	_result_rows.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_result_rows.add_theme_constant_override("h_separation", 16)
+	_result_rows.add_theme_constant_override("v_separation", 0)
+	page.add_child(_result_rows)
+	var buttons: HBoxContainer = HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 6)
+	page.add_child(buttons)
+	_again_button = Button.new()
+	_again_button.text = "VERSUS_AGAIN"
+	_again_button.pressed.connect(again_requested.emit)
+	buttons.add_child(_again_button)
+	var title_button: Button = Button.new()
+	title_button.text = "VERSUS_TO_TITLE"
+	title_button.pressed.connect(title_requested.emit)
+	buttons.add_child(title_button)
+	return panel

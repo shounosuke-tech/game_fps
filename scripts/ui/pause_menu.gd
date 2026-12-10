@@ -4,6 +4,8 @@ extends CanvasLayer
 ## キー設定では、操作の割り当てとマウス感度を変えられる。入力は main.gd から handle_input で受け取る。
 
 signal resume_requested
+## 「タイトルへ戻る」を押したとき
+signal quit_requested
 
 const DARK: Color = Color("0a0a12")
 const SHADE: Color = Color("2b2440")
@@ -28,7 +30,7 @@ var _message: Label
 func _ready() -> void:
 	var root: Control = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.theme = _make_theme()
+	root.theme = make_theme()
 	add_child(root)
 	var dim: ColorRect = ColorRect.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -128,7 +130,10 @@ func _build_main_page() -> VBoxContainer:
 	_settings_button = _button("PAUSE_SETTINGS")
 	_settings_button.pressed.connect(show_keys_page)
 	page.add_child(_settings_button)
-	for button: Button in [_resume_button, _settings_button]:
+	var quit_button: Button = _button("PAUSE_QUIT")
+	quit_button.pressed.connect(quit_requested.emit)
+	page.add_child(quit_button)
+	for button: Button in [_resume_button, _settings_button, quit_button]:
 		button.custom_minimum_size.x = 120
 		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	return page
@@ -240,8 +245,8 @@ func _plain_button(text: String) -> Button:
 	return button
 
 
-## 小さな画面に合う、ドット絵向けの見た目。色はパレットから選ぶ。
-func _make_theme() -> Theme:
+## 小さな画面に合う、ドット絵向けの見た目。色はパレットから選ぶ。タイトル画面などでも使う。
+static func make_theme() -> Theme:
 	var theme: Theme = Theme.new()
 	var font: SystemFont = SystemFont.new()
 	font.font_names = PackedStringArray(["MS Gothic", "Yu Gothic"])
@@ -260,7 +265,7 @@ func _make_theme() -> Theme:
 	return theme
 
 
-func _box(fill: Color, border: Color) -> StyleBoxFlat:
+static func _box(fill: Color, border: Color) -> StyleBoxFlat:
 	var box: StyleBoxFlat = StyleBoxFlat.new()
 	box.bg_color = fill
 	box.draw_center = fill.a > 0.0

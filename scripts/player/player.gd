@@ -27,12 +27,22 @@ const LEAN_CLEARANCE: float = 0.15
 ## 壁ジャンプで、直前に蹴った壁と同じ壁とみなす向きの一致度 (cos)。
 const WALL_SAME: float = 0.9
 const WORLD_MASK: int = 0b1
+## 弾が当たる部位 (Hitbox) の層。
+const HITBOX_LAYER: int = 0b10
+## 当たり判定の頭の中心は、体の上端からこの距離 (m) 下。
+const HEAD_DROP: float = 0.2
 
 @export var settings: PlayerSettings
 @export var skill_settings: SkillSettings
+## この PC の人が操作するなら true。ボットや通信の相手なら false にし、カメラと画面表示を使わない。
+@export var local: bool = true
 
 ## 持っているスキル。部屋5の台で1つ選ぶ。
 var skill: Skill.Id = Skill.Id.NONE
+## 体を動かす入力。local なら毎回キーボードとマウスから読む。
+var input: PlayerInput = PlayerInput.new()
+## 最後にダメージを与えた相手。倒されたとき、誰に倒されたかを知るために使う。
+var last_attacker: Node = null
 
 var yaw: float = 0.0
 var pitch: float = 0.0
@@ -71,6 +81,9 @@ var _kicked_wall: Vector3 = Vector3.ZERO
 var _lean: float = 0.0
 var _previous_lean: float = 0.0
 var _lean_query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
+## 弾が当たる部位。対戦用の体にだけある。
+var _hitboxes: Array[Hitbox] = []
+var _body_layer: int
 
 @onready var weapon: Weapon = $Camera/Weapon
 @onready var _camera: Camera3D = $Camera
@@ -94,14 +107,29 @@ func _ready() -> void:
 	sphere.radius = LEAN_CLEARANCE
 	_lean_query.shape = sphere
 	_lean_query.collision_mask = WORLD_MASK
+	_body_layer = collision_layer
+	for child: Node in get_children():
+		if child is Hitbox:
+			_hitboxes.append(child)
+	_update_hitboxes()
+	if not local:
+		_camera.current = false
+		($HudLayer as CanvasLayer).visible = false
 	_update_camera()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not local:
+		return
 	var motion: InputEventMouseMotion = event as InputEventMouseMotion
 	if motion and health > 0 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		# relative は画面の拡大率で変わるため、screen_relative を使う。
 		look(motion.screen_relative)
+	# 撃つとリロードは、メニューなどが使わなかったクリックだけを受け取る。銃が使った後に消す。
+	elif event.is_action_pressed("shoot"):
+		input.shoot_pressed = true
+	elif event.is_action_pressed("reload"):
+		input.reload_pressed = true
 
 
 func _process(delta: float) -> void:
@@ -113,23 +141,27 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if local:
+		input.read_local()
+	var jump_pressed: bool = input.jump_pressed
+	input.jump_pressed = false
 	if health <= 0:
 		_process_down(delta)
 		return
 	_update_crouch(delta)
-	is_aiming = Input.is_action_pressed("aim") and weapon.equipped and _mantle_left <= 0.0
+	is_aiming = input.aim and weapon.equipped and _mantle_left <= 0.0
 	_update_lean(delta)
 	if _mantle_left > 0.0:
 		_process_mantle(delta)
 		return
-	var input: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var move: Vector2 = input.move
 	var on_floor: bool = is_on_floor()
 	if on_floor:
 		_climb_available = true
 		is_climbing = false
 		_kicked_wall = Vector3.ZERO
-	var jumping: bool = on_floor and Input.is_action_just_pressed("jump")
-	var direction: Vector3 = PlayerMotion.wish_direction(input, yaw)
+	var jumping: bool = on_floor and jump_pressed
+	var direction: Vector3 = PlayerMotion.wish_direction(move, yaw)
 	var horizontal: Vector3 = Vector3(velocity.x, 0.0, velocity.z)
 	# 跳ぶ瞬間は空中として扱い、地面の減速で勢いを失わないようにする。
 	var grounded: bool = on_floor and not jumping
@@ -141,7 +173,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		horizontal = PlayerMotion.air_velocity(horizontal, direction, settings, delta)
 	var wall_jumping: bool = false
-	if not on_floor and Input.is_action_just_pressed("jump") and skill == Skill.Id.WALL_JUMP:
+	if not on_floor and jump_pressed and skill == Skill.Id.WALL_JUMP:
 		var wall: Vector3 = _kickable_wall()
 		if not wall.is_zero_approx():
 			wall_jumping = true
@@ -150,7 +182,7 @@ func _physics_process(delta: float) -> void:
 	# 空中で前へ進もうとしているときだけ、よじ登りと壁登りを試す。
 	if wall_jumping:
 		is_climbing = false
-	elif not on_floor and input.y < -0.5:
+	elif not on_floor and move.y < -0.5:
 		if _try_start_mantle():
 			_process_mantle(delta)
 			return
@@ -202,14 +234,64 @@ func add_recoil(degrees: float, recovery_time: float) -> void:
 	_recoil_recovery_time = recovery_time
 
 
-func take_damage(amount: int) -> void:
+## ダメージを受ける。source は攻撃した相手 (分からなければ null)。この一撃で倒れたら true を返す。
+func take_damage(amount: int, source: Node = null) -> bool:
 	if health <= 0:
-		return
+		return false
 	health = maxi(health - amount, 0)
-	_hurt_sound.play()
+	if source != null:
+		last_attacker = source
+	if local:
+		_hurt_sound.play()
 	damaged.emit()
-	if health == 0:
-		died.emit()
+	if health > 0:
+		return false
+	# 対戦用の体は、倒れたら弾にも他の人にも当たらない。
+	if not _hitboxes.is_empty():
+		collision_layer = 0
+		for hitbox: Hitbox in _hitboxes:
+			hitbox.collision_layer = 0
+	died.emit()
+	return true
+
+
+## 指定した位置と向きで生き返る。体力、姿勢、銃を初期の状態に戻す。対戦モードで使う。
+func respawn(at: Transform3D, reserve: int) -> void:
+	health = settings.max_health
+	last_attacker = null
+	global_position = at.origin
+	yaw = at.basis.get_euler().y
+	pitch = 0.0
+	velocity = Vector3.ZERO
+	_roll = 0.0
+	_recoil = 0.0
+	_lean = 0.0
+	_previous_lean = 0.0
+	_mantle_left = 0.0
+	is_sliding = false
+	is_climbing = false
+	is_aiming = false
+	aim_amount = 0.0
+	_shape.height = _stand_height
+	_collision.position.y = _stand_height * 0.5
+	_eye_height = _stand_eye_height
+	_previous_eye_height = _eye_height
+	_step_offset = 0.0
+	collision_layer = _body_layer
+	for hitbox: Hitbox in _hitboxes:
+		hitbox.collision_layer = HITBOX_LAYER
+	_update_hitboxes()
+	input.clear()
+	weapon.reset_for_spawn(reserve)
+	reset_physics_interpolation()
+
+
+## 自分の撃った弾が当たらないようにする、自分の体と当たり判定。
+func own_rids() -> Array[RID]:
+	var rids: Array[RID] = [get_rid()]
+	for hitbox: Hitbox in _hitboxes:
+		rids.append(hitbox.get_rid())
+	return rids
 
 
 ## 体力を回復する。最大を超える分は回復しない。実際に回復した量を返す。
@@ -227,6 +309,11 @@ func eye_position() -> Vector3:
 
 func body_center() -> Vector3:
 	return _collision.global_position
+
+
+## 今の体の高さ (m)。しゃがむと低くなる。
+func body_height() -> float:
+	return _shape.height
 
 
 ## 敵が狙う位置。体の中心、頭、足元の順。しゃがむと低くなる。リーン中は、傾けた頭も狙う。
@@ -258,7 +345,7 @@ func _process_down(delta: float) -> void:
 
 
 func _target_speed() -> float:
-	var speed: float = settings.sprint_speed if Input.is_action_pressed("sprint") else settings.walk_speed
+	var speed: float = settings.sprint_speed if input.sprint else settings.walk_speed
 	if is_crouching:
 		speed = settings.crouch_speed
 	# のぞき込んでいる間は走れない。
@@ -273,7 +360,7 @@ func _update_slide(horizontal: Vector3, grounded: bool, delta: float) -> Vector3
 		is_sliding = grounded and is_crouching and not is_aiming and speed > settings.slide_end_speed
 		return horizontal
 	# しゃがみキーを押したまま着地した場合も、勢いがあれば滑り始める。
-	if not grounded or is_aiming or not Input.is_action_pressed("crouch") or speed < settings.slide_enter_speed:
+	if not grounded or is_aiming or not input.crouch or speed < settings.slide_enter_speed:
 		return horizontal
 	is_sliding = true
 	if _slide_boost_wait > 0.0:
@@ -363,7 +450,7 @@ func _process_mantle(delta: float) -> void:
 ## 走って壁へ向かい、ジャンプを押し続けている間、壁を駆け上がる。地面に着くまで1回だけ。
 func _update_wall_climb(horizontal: Vector3, delta: float) -> Vector3:
 	var wall: Vector3 = _wall_ahead()
-	var holding: bool = Input.is_action_pressed("jump")
+	var holding: bool = input.jump_held
 	if is_climbing:
 		_climb_left -= settings.wall_climb_speed * delta
 		if wall.is_zero_approx() or not holding or _climb_left <= 0.0:
@@ -383,7 +470,7 @@ func _update_wall_climb(horizontal: Vector3, delta: float) -> Vector3:
 ## Q と E で体を傾け、目を横へずらす。壁があれば、その手前で止める。
 func _update_lean(delta: float) -> void:
 	_previous_lean = _lean
-	var side: float = signf(Input.get_axis("lean_left", "lean_right"))
+	var side: float = signf(input.lean)
 	var target: float = side * _lean_room(side)
 	_lean = move_toward(_lean, target, settings.lean_distance / settings.lean_time * delta)
 
@@ -406,7 +493,7 @@ func _lean_vector(amount: float) -> Vector3:
 func _update_crouch(delta: float) -> void:
 	var missing_height: float = _stand_height - _shape.height
 	# 頭上がふさがっている間は、キーを離しても立ち上がらない。
-	is_crouching = Input.is_action_pressed("crouch") or (
+	is_crouching = input.crouch or (
 		missing_height > 0.0 and test_move(global_transform, Vector3.UP * missing_height)
 	)
 	var target: float = settings.crouch_height if is_crouching else _stand_height
@@ -415,6 +502,18 @@ func _update_crouch(delta: float) -> void:
 	var rate: float = (_stand_height - settings.crouch_height) / settings.crouch_time
 	_shape.height = move_toward(_shape.height, target, rate * delta)
 	_collision.position.y = _shape.height * 0.5
+	_update_hitboxes()
+
+
+## 弾が当たる部位を、しゃがみに合わせて動かす。頭は上端、胴は頭より下。
+func _update_hitboxes() -> void:
+	for hitbox: Hitbox in _hitboxes:
+		if hitbox.is_weak_point:
+			hitbox.position.y = _shape.height - HEAD_DROP
+		else:
+			var body: CylinderShape3D = (hitbox.get_child(0) as CollisionShape3D).shape as CylinderShape3D
+			body.height = _shape.height - HEAD_DROP * 2.0
+			hitbox.position.y = body.height * 0.5
 
 
 ## 進む先に上れる段差があれば、段の上に乗るための移動量を返す。なければゼロを返す。

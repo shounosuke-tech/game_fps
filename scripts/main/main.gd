@@ -40,6 +40,7 @@ var _taken: Array[NodePath] = []
 func _ready() -> void:
 	UserSettings.ensure_loaded()
 	_pause_menu.resume_requested.connect(_set_paused.bind(false))
+	_pause_menu.quit_requested.connect(_quit_to_title)
 	_player.died.connect(_on_player_died)
 	_exit.reached.connect(_on_exit_reached)
 	_exit.blocked.connect(_show_hint.bind("HINT_EXIT_CLOSED"))
@@ -196,6 +197,13 @@ func _resume_from_checkpoint() -> void:
 
 func _arm_player() -> void:
 	_player.weapon.equipped = true
+
+
+## 一時停止メニューからタイトルへ戻る。再開地点は消す。
+func _quit_to_title() -> void:
+	phase = Phase.RESTARTING
+	_clear_checkpoint()
+	Title.go_to(get_tree())
 
 
 func _restart() -> void:

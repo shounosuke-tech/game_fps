@@ -23,6 +23,7 @@ var _kick: float = 0.0
 var _flash_left: float = 0.0
 
 @onready var _player: Player = owner as Player
+@onready var _view: CanvasLayer = $View
 @onready var _gun: Node2D = $View/Gun
 @onready var _gun_rest: Vector2 = _gun.position
 @onready var _flash: Sprite2D = $View/Gun/Flash
@@ -35,34 +36,38 @@ var _flash_left: float = 0.0
 @onready var _empty_sound: AudioStreamPlayer = $EmptySound
 @onready var _reload_start_sound: AudioStreamPlayer = $ReloadStartSound
 @onready var _reload_end_sound: AudioStreamPlayer = $ReloadEndSound
+## 他の人が撃った音。自分以外の銃は、この音だけを鳴らす。
+@onready var _shoot_sound_3d: AudioStreamPlayer3D = $ShootSound3D
 
 
 func _ready() -> void:
 	state = WeaponState.new(settings)
-	state.reload_finished.connect(_reload_end_sound.play)
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if not _can_use():
-		return
-	if event.is_action_pressed("shoot"):
-		state.request_fire()
-	elif event.is_action_pressed("reload"):
-		reload()
+	state.reload_finished.connect(_play.bind(_reload_end_sound))
 
 
 func _physics_process(delta: float) -> void:
+	# 撃つとリロードの入力は、体 (Player) が受け取ったものを使い、使ったら消す。
+	var input: PlayerInput = _player.input
+	var shoot: bool = input.shoot_pressed
+	var reload_now: bool = input.reload_pressed
+	input.shoot_pressed = false
+	input.reload_pressed = false
 	if not _can_use():
 		return
+	if shoot:
+		state.request_fire()
+	if reload_now:
+		reload()
 	match state.advance(delta):
 		WeaponState.FireResult.FIRED:
 			_fire()
 		WeaponState.FireResult.EMPTY:
-			_empty_sound.play()
+			_play(_empty_sound)
 			reload()
 
 
 func _process(delta: float) -> void:
+	_view.visible = _player.local
 	_gun.visible = _can_use()
 	_kick *= exp(-delta / KICK_RECOVERY_TIME)
 	_flash_left = maxf(_flash_left - delta, 0.0)
@@ -77,7 +82,22 @@ func _process(delta: float) -> void:
 
 func equip() -> void:
 	equipped = true
-	_reload_end_sound.play()
+	_play(_reload_end_sound)
+
+
+## 生き返ったときに、弾倉を満たし、予備の弾を指定の数にする。
+func reset_for_spawn(reserve: int) -> void:
+	state = WeaponState.new(settings)
+	state.reload_finished.connect(_play.bind(_reload_end_sound))
+	state.reserve = reserve
+	_kick = 0.0
+	_flash_left = 0.0
+
+
+## 手元で鳴らす音。自分の銃のときだけ鳴らす。
+func _play(sound: AudioStreamPlayer) -> void:
+	if _player.local:
+		sound.play()
 
 
 func _can_use() -> bool:
@@ -86,7 +106,7 @@ func _can_use() -> bool:
 
 func reload() -> void:
 	if state.start_reload():
-		_reload_start_sound.play()
+		_play(_reload_start_sound)
 
 
 func _fire() -> void:
@@ -94,12 +114,15 @@ func _fire() -> void:
 	var from: Vector3 = global_position
 	var to: Vector3 = from - global_basis.z * settings.max_range
 	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		from, to, 0b11, [_player.get_rid()]
+		from, to, 0b11, _player.own_rids()
 	)
 	query.collide_with_areas = true
 	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
 
-	_shoot_sound.play()
+	if _player.local:
+		_shoot_sound.play()
+	else:
+		_shoot_sound_3d.play()
 	# のぞき込んでいる間は、反動も銃の跳ね上がりも小さい。
 	var steady: float = lerpf(1.0, settings.ads_recoil_multiplier, _player.aim_amount)
 	_kick = settings.gun_kick * steady
@@ -122,17 +145,17 @@ func _land(hit: Dictionary) -> void:
 			multiplier = Skill.weak_point_multiplier(
 				settings.weak_point_multiplier, _player.skill, _player.skill_settings
 			)
-		downed = collider.call("take_damage", roundi(settings.damage * multiplier))
+		downed = collider.call("take_damage", roundi(settings.damage * multiplier), _player)
 	if downed:
 		_player.heal(Skill.kill_heal(_player.skill, _player.skill_settings))
 	if weak:
-		_headshot_sound.play()
+		_play(_headshot_sound)
 	if downed:
-		_down_sound.play()
+		_play(_down_sound)
 	elif damaged and not weak:
-		_hit_sound.play()
+		_play(_hit_sound)
 	elif not damaged:
-		_wall_sound.play()
+		_play(_wall_sound)
 	var impact: Impact = IMPACT_SCENE.instantiate() as Impact
 	add_child(impact)
 	var tint: Color = WALL_COLOR

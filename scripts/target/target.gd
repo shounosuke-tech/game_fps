@@ -21,7 +21,7 @@ func _ready() -> void:
 
 
 ## ダメージを受ける。この一撃で倒れたら true を返す。
-func take_damage(amount: int) -> bool:
+func take_damage(amount: int, _source: Node = null) -> bool:
 	if health <= 0:
 		return false
 	health = maxi(health - amount, 0)

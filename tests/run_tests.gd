@@ -50,6 +50,10 @@ func _run() -> void:
 	await _test_melee_enemy()
 	await _test_pickups()
 	await _test_skills()
+	print("--- 対戦")
+	_test_versus_rules()
+	_test_bot_brain()
+	await _test_versus_combat()
 	# 音の再生中に終了するとエラーになるため、片付けて音声処理を待つ。
 	_player.queue_free()
 	for child: Node in root.get_children():
@@ -63,6 +67,9 @@ func _run() -> void:
 	await _seconds(0.1)
 	print("--- ステージ1を通しで進む")
 	await _test_stage_01()
+	print("--- 対戦の試合")
+	await _test_versus_match()
+	await _seconds(0.3)
 	for i: int in 5:
 		await process_frame
 		OS.delay_msec(50)
@@ -1148,7 +1155,7 @@ func _test_stage_flow() -> void:
 	_check("時間の表示", ResultScreen.format_time(75.46) == "1:15.4", ResultScreen.format_time(75.46))
 	for locale: String in ["ja", "en"]:
 		TranslationServer.set_locale(locale)
-		for key: String in ["RESULT_DEATH", "RESULT_CLEAR", "RESULT_TIME", "HINT_RETRY", "HINT_AGAIN", "HINT_EXIT_CLOSED", "HINT_DOOR_ENEMIES", "HINT_DOOR_TARGETS", "HINT_JUMP", "HINT_CROUCH", "HINT_SLIDE", "HINT_SHOOT", "HINT_WEAK_POINT", "PAUSE_TITLE", "PAUSE_RESUME", "PAUSE_SETTINGS", "SETTINGS_TITLE", "SETTINGS_MOUSE", "SETTINGS_RESET", "SETTINGS_BACK", "SETTINGS_PRESS", "SETTINGS_WAITING", "SETTINGS_SWAPPED", "MOUSE_BUTTON_1", "MOUSE_BUTTON_2", "MOUSE_BUTTON_3", "MOUSE_BUTTON_8", "MOUSE_BUTTON_9", "HINT_DOOR_SKILL", "SKILL_WALL_JUMP", "SKILL_WALL_JUMP_HINT", "SKILL_WALL_JUMP_GOT", "SKILL_WEAK_POINT", "SKILL_WEAK_POINT_HINT", "SKILL_WEAK_POINT_GOT", "SKILL_KILL_HEAL", "SKILL_KILL_HEAL_HINT", "SKILL_KILL_HEAL_GOT"] + UserSettings.ACTIONS.map(func(action: StringName) -> String: return "ACTION_" + String(action).to_upper()):
+		for key: String in ["RESULT_DEATH", "RESULT_CLEAR", "RESULT_TIME", "HINT_RETRY", "HINT_AGAIN", "HINT_EXIT_CLOSED", "HINT_DOOR_ENEMIES", "HINT_DOOR_TARGETS", "HINT_JUMP", "HINT_CROUCH", "HINT_SLIDE", "HINT_SHOOT", "HINT_WEAK_POINT", "PAUSE_TITLE", "PAUSE_RESUME", "PAUSE_SETTINGS", "SETTINGS_TITLE", "SETTINGS_MOUSE", "SETTINGS_RESET", "SETTINGS_BACK", "SETTINGS_PRESS", "SETTINGS_WAITING", "SETTINGS_SWAPPED", "MOUSE_BUTTON_1", "MOUSE_BUTTON_2", "MOUSE_BUTTON_3", "MOUSE_BUTTON_8", "MOUSE_BUTTON_9", "HINT_DOOR_SKILL", "SKILL_WALL_JUMP", "SKILL_WALL_JUMP_HINT", "SKILL_WALL_JUMP_GOT", "SKILL_WEAK_POINT", "SKILL_WEAK_POINT_HINT", "SKILL_WEAK_POINT_GOT", "SKILL_KILL_HEAL", "SKILL_KILL_HEAL_HINT", "SKILL_KILL_HEAL_GOT", "TITLE_NAME", "TITLE_SINGLE", "TITLE_VERSUS", "TITLE_QUIT", "PAUSE_QUIT", "VERSUS_YOU", "VERSUS_BOT", "VERSUS_SCORE", "VERSUS_KILLED_BY", "VERSUS_DOWN", "VERSUS_RESPAWN", "VERSUS_YOU_DOWNED", "VERSUS_RESULT", "VERSUS_RANK", "VERSUS_AGAIN", "VERSUS_TO_TITLE"] + UserSettings.ACTIONS.map(func(action: StringName) -> String: return "ACTION_" + String(action).to_upper()):
 			if tr(key) == key:
 				_check("翻訳がある", false, [locale, key])
 	current_scene.queue_free()
@@ -1395,4 +1402,184 @@ func _test_stage_01() -> void:
 	await _wait_restart(old_id, 2.0)
 	await _seconds(0.3)
 	_check("クリア後のやり直しは最初から", _stage_player().global_position.z > 3.0 and not _stage_player().weapon.equipped, _stage_player().global_position)
+	current_scene.queue_free()
+
+
+# --- 対戦モード ---
+
+const VERSUS_PLAYER_SCENE: String = "res://scenes/versus/versus_player.tscn"
+
+
+func _test_versus_rules() -> void:
+	var settings: VersusSettings = VersusSettings.new()
+	settings.time_limit = 10.0
+	settings.score_limit = 2
+	var rules: VersusRules = VersusRules.new(settings)
+	for i: int in 3:
+		rules.add_player()
+	rules.on_kill(0, 1)
+	rules.on_kill(2, 2)
+	rules.on_kill(-1, 1)
+	_check("倒すと +1、自分で倒れると -1、誰でもない相手に倒されても -1", rules.score(0) == 1 and rules.score(1) == -1 and rules.score(2) == -1, [rules.score(0), rules.score(1), rules.score(2)])
+	_check("順位は得点の高い順。同点は同じ順位", rules.ranking() == [0, 1, 2] and rules.rank_of(1) == 2 and rules.rank_of(2) == 2, rules.ranking())
+	_check("時間が残っている間は続く", not rules.advance(9.0) and not rules.finished, rules.time_left)
+	rules.on_kill(0, 2)
+	_check("決めた数を倒した人が出たら終わる", rules.finished, rules.score(0))
+	rules.on_kill(1, 0)
+	_check("終わった後の記録は数えない", rules.score(1) == -1, rules.score(1))
+	var timed: VersusRules = VersusRules.new(settings)
+	_check("時間切れで終わる", timed.advance(10.5) and timed.time_left == 0.0, timed.time_left)
+	var random: RandomNumberGenerator = RandomNumberGenerator.new()
+	var spots: Array[Vector3] = [Vector3(0, 0, 0), Vector3(10, 0, 0), Vector3(20, 0, 0)]
+	_check("復活地点は、他の人からいちばん遠い所", VersusRules.choose_spawn(spots, [Vector3(1, 0, 0), Vector3(8, 0, 0)], random) == 2, "")
+
+
+func _test_bot_brain() -> void:
+	var settings: BotSettings = load("res://config/bot_settings.tres") as BotSettings
+	var random: RandomNumberGenerator = RandomNumberGenerator.new()
+	random.seed = 1
+	var brain: BotBrain = BotBrain.new(settings, random)
+	brain.advance(settings.reaction_time * 0.5, true)
+	_check("ボットは、見つけてすぐには撃たない", brain.state == BotBrain.State.FIGHT and not brain.can_fire(), brain.state)
+	brain.advance(settings.reaction_time, true)
+	_check("反応の時間がたてば撃つ", brain.can_fire(), "")
+	brain.advance(0.1, false)
+	_check("見失うと、すぐには撃たない", not brain.can_fire() and brain.state == BotBrain.State.FIGHT, brain.state)
+	brain.advance(settings.lose_time, false)
+	_check("見失ったままなら、最後に見た場所を探しに行く", brain.state == BotBrain.State.SEARCH, brain.state)
+	brain.finish_search()
+	_check("探し終えたら、歩き回りに戻る", brain.state == BotBrain.State.ROAM, brain.state)
+	_check("向きは近い回り方で変える", is_equal_approx(BotBrain.turn_toward(3.0, -3.0, 0.1), 3.1), BotBrain.turn_toward(3.0, -3.0, 0.1))
+
+
+func _spawn_versus(position: Vector3, bot: bool) -> Player:
+	var player: Player = (load(VERSUS_PLAYER_SCENE) as PackedScene).instantiate() as Player
+	player.local = false
+	if bot:
+		var controller: BotController = BotController.new()
+		controller.name = "Bot"
+		controller.settings = load("res://config/bot_settings.tres") as BotSettings
+		controller.random.seed = 1
+		player.add_child(controller)
+	root.add_child(player)
+	player.respawn(Transform3D(Basis.IDENTITY, position), 16)
+	return player
+
+
+func _versus_shoot(shooter: Player, height: float, distance: float) -> void:
+	shooter.pitch = atan2(height - 1.6, distance)
+	await _seconds(0.3)
+	shooter.input.shoot_pressed = true
+	await _seconds(0.3)
+
+
+func _test_versus_combat() -> void:
+	await _place(Vector3(4, 0.05, 8))
+	var shooter: Player = _spawn_versus(Vector3(0, 0.05, 6), false)
+	var target: Player = _spawn_versus(Vector3(0, 0.05, 2), false)
+	await _seconds(0.3)
+	var gun: WeaponSettings = shooter.weapon.settings
+	var head: int = roundi(gun.damage * gun.weak_point_multiplier)
+	await _versus_shoot(shooter, 1.6, 4.0)
+	_check("対戦: 他の人の頭に当たると、弱点の威力が入る", target.health == 100 - head and target.last_attacker == shooter, target.health)
+	_check("撃った人は、自分の体に当たらない", shooter.health == 100 and shooter.weapon.state.ammo == gun.magazine_size - 1, [shooter.health, shooter.weapon.state.ammo])
+	var downs: Array[int] = [0]
+	target.died.connect(func() -> void: downs[0] += 1)
+	await _versus_shoot(shooter, 0.8, 4.0)
+	await _versus_shoot(shooter, 0.8, 4.0)
+	_check("胴に当てて倒せる", target.health == 0 and downs[0] == 1, target.health)
+	await _versus_shoot(shooter, 0.8, 4.0)
+	_check("倒れた体には弾が当たらず、倒れた知らせも1回だけ", downs[0] == 1 and target.collision_layer == 0, downs[0])
+	target.respawn(Transform3D(Basis.IDENTITY, Vector3(0, 0.05, 2)), 16)
+	_check("生き返ると、体力と弾が戻り、また当たるようになる", target.health == 100 and target.weapon.state.ammo == gun.magazine_size and target.weapon.state.reserve == 16 and target.collision_layer != 0 and target.last_attacker == null, [target.health, target.collision_layer])
+	await _versus_shoot(shooter, 1.6, 4.0)
+	_check("生き返った後も当たる", target.health == 100 - head, target.health)
+
+	# ボット: 目の前の相手に気付いて撃つ。
+	target.respawn(Transform3D(Basis.IDENTITY, Vector3(0, 0.05, 2)), 16)
+	shooter.queue_free()
+	var bot: Player = _spawn_versus(Vector3(0, 0.05, 7), true)
+	await _seconds(0.25)
+	_check("ボットは、見つけてすぐには撃たない", bot.weapon.state.ammo == gun.magazine_size, bot.weapon.state.ammo)
+	for i: int in 4 * Engine.physics_ticks_per_second:
+		if target.health < 100:
+			break
+		await physics_frame
+	_check("ボットは、目の前の相手を撃つ", target.health < 100 and target.last_attacker == bot, target.health)
+	bot.queue_free()
+	target.queue_free()
+	await _seconds(0.2)
+
+
+func _versus_main() -> VersusMain:
+	return current_scene as VersusMain
+
+
+func _test_versus_match() -> void:
+	for action: StringName in InputMap.get_actions():
+		Input.action_release(action)
+	change_scene_to_file(Title.SCENE_PATH)
+	await _seconds(0.3)
+	var title: Title = current_scene as Title
+	_check("タイトル画面から始まる", title != null and ProjectSettings.get_setting("application/run/main_scene") == Title.SCENE_PATH, current_scene)
+	title.versus_button.pressed.emit()
+	await _seconds(1.0)
+	var main: VersusMain = _versus_main()
+	_check("対戦を選ぶと、人1人とボット7体の試合が始まる", main != null and main.players.size() == 8 and main.local_player.local and main.players.filter(func(p: Player) -> bool: return p.local).size() == 1, current_scene)
+	var spread: float = INF
+	for a: Player in main.players:
+		for b: Player in main.players:
+			if a != b:
+				spread = minf(spread, a.global_position.distance_to(b.global_position))
+	_check("最初は全員が別々の場所にいる", spread > 2.0, spread)
+	var downs: Array[int] = [0]
+	for player: Player in main.players:
+		player.died.connect(func() -> void: downs[0] += 1)
+	await _seconds(20.0)
+	var total: int = 0
+	for id: int in main.players.size():
+		total += main.rules.score(id)
+	_check("ボット同士で撃ち合い、倒した数が記録される", downs[0] >= 2 and total > 0, [downs[0], total])
+
+	# 自分が倒されると、倒した相手と復活までの時間が出て、離れた場所で生き返る。
+	var me: Player = main.local_player
+	var bot: Player = main.players[1]
+	if me.health <= 0:
+		await _seconds(main.settings.respawn_delay + 0.2)
+	var bot_score: int = main.rules.score(1)
+	var hud: VersusHud = current_scene.get_node("Hud") as VersusHud
+	me.take_damage(1000, bot)
+	await _seconds(0.2)
+	_check("倒した相手に 1 点が入る", main.rules.score(1) == bot_score + 1, main.rules.score(1))
+	_check("倒した相手と、復活までの時間が出る", hud.down_label.text.contains(main.display_name(bot)) and hud.down_label.text.contains("3"), hud.down_label.text)
+	var drops: int = current_scene.find_children("*", "ItemPickup", true, false).size()
+	_check("倒れた人は弾を落とす", drops > 0, drops)
+	await _seconds(main.settings.respawn_delay)
+	var on_spawn: bool = false
+	for marker: Node in get_nodes_in_group("spawn_points"):
+		if Vector2((marker as Node3D).global_position.x - me.global_position.x, (marker as Node3D).global_position.z - me.global_position.z).length() < 0.5:
+			on_spawn = true
+	_check("決めた時間で、復活地点に生き返る", me.health == 100 and on_spawn and me.weapon.state.reserve >= main.settings.spawn_reserve, [me.health, me.global_position, me.weapon.state.reserve])
+	_check("生き返ると、倒れた表示は消える", hud.down_label.text == "", hud.down_label.text)
+
+	# 時間切れで終わり、順位が出る。
+	main.rules.time_left = 0.1
+	await _seconds(0.3)
+	_check("時間切れで試合が終わり、止まる", main.phase == VersusMain.Phase.ENDED and paused, main.phase)
+	_check("全員の順位が出る", hud.result_panel.visible and hud._result_rows.get_child_count() == 8 * 3, hud._result_rows.get_child_count())
+	var old_id: int = current_scene.get_instance_id()
+	hud.again_requested.emit()
+	await _wait_restart(old_id, 2.0)
+	await _seconds(0.5)
+	_check("もう一度を選ぶと、新しい試合が始まる", _versus_main() != null and not paused and _versus_main().rules.time_left > _versus_main().settings.time_limit - 1.0, current_scene)
+
+	# 一時停止メニューからタイトルへ戻る。
+	await _press_key(KEY_ESCAPE)
+	_check("対戦中も Esc で一時停止する", paused, paused)
+	(current_scene.get_node("PauseMenu") as PauseMenu).quit_requested.emit()
+	await _seconds(0.3)
+	_check("タイトルへ戻れる", current_scene is Title and not paused, current_scene)
+	(current_scene as Title).single_button.pressed.emit()
+	await _seconds(0.5)
+	_check("1人用を選ぶと、ステージ1が始まる", current_scene.scene_file_path == Title.SINGLE_SCENE_PATH, current_scene.scene_file_path)
 	current_scene.queue_free()

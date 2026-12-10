@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="BotSettings" format=3]
+
+[ext_resource type="Script" path="res://scripts/versus/bot_settings.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+sight_range = 35.0
+field_of_view = 120.0
+reaction_time = 0.4
+lose_time = 2.5
+turn_speed = 360.0
+aim_error = 2.5
+aim_error_interval = 0.6
+fire_tolerance = 3.0
+fight_distance = 9.0
+strafe_time_min = 0.5
+strafe_time_max = 1.5
+roam_time = 12.0
