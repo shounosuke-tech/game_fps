@@ -12,6 +12,7 @@ var single_button: Button
 var versus_button: Button
 ## 対戦の選び方
 var bots_button: Button
+var steam_button: Button
 var host_button: Button
 var join_button: Button
 var address_edit: LineEdit
@@ -29,6 +30,7 @@ static func go_to(tree: SceneTree) -> void:
 func _ready() -> void:
 	UserSettings.ensure_loaded()
 	get_tree().paused = false
+	SteamLink.start()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	theme = PauseMenu.make_theme()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -86,6 +88,10 @@ func _build_versus_page() -> void:
 	page.add_child(heading)
 	bots_button = _button(page, "TITLE_WITH_BOTS")
 	bots_button.pressed.connect(_start_versus.bind(VersusMain.Mode.OFFLINE))
+	steam_button = _button(page, "TITLE_HOST_STEAM")
+	steam_button.pressed.connect(_start_versus.bind(VersusMain.Mode.HOST, VersusMain.Transport.STEAM))
+	# Steam が動いていなければ押せない。
+	steam_button.disabled = not SteamLink.started
 	host_button = _button(page, "TITLE_HOST")
 	host_button.pressed.connect(_start_versus.bind(VersusMain.Mode.HOST))
 	var row: HBoxContainer = HBoxContainer.new()
@@ -115,8 +121,9 @@ func _show_versus(show: bool) -> void:
 		versus_button.grab_focus.call_deferred()
 
 
-func _start_versus(mode: VersusMain.Mode) -> void:
+func _start_versus(mode: VersusMain.Mode, transport: VersusMain.Transport = VersusMain.Transport.DIRECT) -> void:
 	VersusMain.next_mode = mode
+	VersusMain.next_transport = transport
 	VersusMain.next_address = address_edit.text.strip_edges()
 	if VersusMain.next_address.is_empty():
 		VersusMain.next_address = "127.0.0.1"

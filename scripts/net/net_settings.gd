@@ -16,3 +16,5 @@ extends Resource
 @export_range(0.01, 2.0, 0.01) var correction_threshold: float = 0.3
 ## 試験用: 届いたものを、この時間 (秒) 遅らせて受け取る。0 なら遅らせない
 @export_range(0.0, 1.0, 0.005) var simulated_latency: float = 0.0
+## Steam のアプリの番号。開発中はテスト用アプリ (480)。自分の番号を取ったら変える
+@export var steam_app_id: int = 480

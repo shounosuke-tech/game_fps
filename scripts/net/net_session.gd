@@ -31,7 +31,7 @@ var verified: Dictionary[int, bool] = {}
 var closed_for_join: bool = false
 
 var _api: SceneMultiplayer
-var _peer: ENetMultiplayerPeer
+var _peer: MultiplayerPeer
 ## 遅らせて受け取るための、[受け取る時刻, 送った人, 種類, 中身]
 var _inbox: Array[Array] = []
 
@@ -57,24 +57,44 @@ func _exit_tree() -> void:
 
 ## 部屋を立てる。bind_address を指定すると、その住所だけで待ち受ける (試験で使う)。
 func host(port: int, bind_address: String = "*") -> Error:
-	_peer = ENetMultiplayerPeer.new()
-	_peer.set_bind_ip(bind_address)
-	var error: Error = _peer.create_server(port, settings.max_players - 1)
+	var enet: ENetMultiplayerPeer = ENetMultiplayerPeer.new()
+	enet.set_bind_ip(bind_address)
+	var error: Error = enet.create_server(port, settings.max_players - 1)
 	if error != OK:
 		return error
-	_api.multiplayer_peer = _peer
-	is_server = true
-	is_active = true
-	return OK
+	return _use(enet, true)
 
 
 func join(address: String, port: int) -> Error:
-	_peer = ENetMultiplayerPeer.new()
-	var error: Error = _peer.create_client(address, port)
+	var enet: ENetMultiplayerPeer = ENetMultiplayerPeer.new()
+	var error: Error = enet.create_client(address, port)
 	if error != OK:
 		return error
-	_api.multiplayer_peer = _peer
-	is_server = false
+	return _use(enet, false)
+
+
+## Steam の部屋 (自分が作って入っている部屋) で、部屋を立てる。通信は Steam の中継を通る。
+func host_steam(lobby_id: int) -> Error:
+	var steam: SteamMultiplayerPeer = SteamMultiplayerPeer.new()
+	var error: Error = steam.host_with_lobby(lobby_id)
+	if error != OK:
+		return error
+	return _use(steam, true)
+
+
+## 入っている Steam の部屋の持ち主へつなぐ。
+func join_steam(lobby_id: int) -> Error:
+	var steam: SteamMultiplayerPeer = SteamMultiplayerPeer.new()
+	var error: Error = steam.connect_to_lobby(lobby_id)
+	if error != OK:
+		return error
+	return _use(steam, false)
+
+
+func _use(peer: MultiplayerPeer, server: bool) -> Error:
+	_peer = peer
+	_api.multiplayer_peer = peer
+	is_server = server
 	is_active = true
 	return OK
 

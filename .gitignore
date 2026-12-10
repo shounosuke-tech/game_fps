@@ -4,3 +4,6 @@
 /godot/
 # 書き出したゲーム
 /build/
+
+# GodotSteam の DLL を読み込むときに Godot が作る一時的な写し
+addons/godotsteam/**/~*

@@ -73,6 +73,7 @@ func _run() -> void:
 	print("--- 通信")
 	await _test_net_session()
 	await _test_net_match()
+	await _test_net_steam_missing()
 	await _seconds(0.3)
 	for i: int in 5:
 		await process_frame
@@ -1815,3 +1816,21 @@ func _until(condition: Callable, limit: float) -> void:
 	while not condition.call() and ticks < limit * Engine.physics_ticks_per_second:
 		await physics_frame
 		ticks += 1
+
+
+## Steam につながらないとき (自動テストでは Steam を使わない) は、Steam の遊び方だけが使えない。
+func _test_net_steam_missing() -> void:
+	_check("自動テストでは Steam につながない", not SteamLink.started, SteamLink.failure)
+	change_scene_to_file(Title.SCENE_PATH)
+	await _seconds(0.3)
+	var title: Title = current_scene as Title
+	_check("Steam につながらなければ、Steam で部屋を立てるは押せない", title.steam_button.disabled and not title.host_button.disabled, title.steam_button.disabled)
+	VersusMain.next_transport = VersusMain.Transport.STEAM
+	title._start_versus(VersusMain.Mode.HOST, VersusMain.Transport.STEAM)
+	await _seconds(0.5)
+	var main: VersusMain = _versus_main()
+	_check("Steam につながらないと、その知らせが出る", main != null and main.phase == VersusMain.Phase.CLOSED and main._hud.lobby_label.text == tr("NET_STEAM_MISSING"), main.phase if main else null)
+	VersusMain.next_transport = VersusMain.Transport.DIRECT
+	VersusMain.next_mode = VersusMain.Mode.OFFLINE
+	Title.go_to(self)
+	await _seconds(0.3)

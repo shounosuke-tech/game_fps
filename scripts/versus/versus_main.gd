@@ -9,6 +9,8 @@ enum Mode { OFFLINE, HOST, CLIENT }
 ## CONNECTING: 部屋に入ろうとしている。LOBBY: 試合の開始を待っている。
 ## CLOSED: つながらなかった、または切れた。
 enum Phase { CONNECTING, LOBBY, PLAYING, ENDED, CLOSED }
+## DIRECT: 住所と番号で直接つなぐ (開発用)。STEAM: Steam の部屋と中継でつなぐ。
+enum Transport { DIRECT, STEAM }
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/versus/versus_player.tscn")
 const DROP_SCENE: PackedScene = preload("res://scenes/dropped_ammo.tscn")
@@ -20,6 +22,9 @@ const BOT_OWNER: int = 0
 ## タイトル画面で選んだ遊び方。次に作る試合の画面が読む。
 static var next_mode: Mode = Mode.OFFLINE
 static var next_address: String = "127.0.0.1"
+static var next_transport: Transport = Transport.DIRECT
+## Steam で入る部屋 (招待を受けた部屋)
+static var next_lobby: int = 0
 
 @export var settings: VersusSettings
 @export var bot_settings: BotSettings
@@ -28,6 +33,9 @@ static var next_address: String = "127.0.0.1"
 var mode: Mode = next_mode
 ## 部屋に入るときの相手の住所
 var address: String = next_address
+var transport: Transport = next_transport
+## Steam の部屋。部屋を立てた人は作った部屋、入る人は入る部屋
+var lobby_id: int = next_lobby
 ## 待ち受けと接続の番号。0 なら net_settings の番号
 var port: int = 0
 ## 部屋が待ち受ける住所。"*" ならすべて
@@ -85,6 +93,7 @@ func _ready() -> void:
 	_hud.again_requested.connect(_play_again)
 	_hud.title_requested.connect(Title.go_to.bind(get_tree()))
 	_hud.start_requested.connect(_start_match)
+	_hud.invite_requested.connect(func() -> void: SteamLink.invite(lobby_id))
 	match mode:
 		Mode.OFFLINE:
 			var list: Array[int] = [_my_id()]
@@ -93,6 +102,12 @@ func _ready() -> void:
 			_begin_match(list)
 			for player: Player in players:
 				player.respawn(_spawn_transform(player), settings.spawn_reserve)
+		Mode.HOST when transport == Transport.STEAM:
+			_open_session()
+			_create_steam_lobby()
+		Mode.CLIENT when transport == Transport.STEAM:
+			_open_session()
+			_join_steam_lobby()
 		Mode.HOST:
 			_open_session()
 			if session.host(_port(), bind_address) != OK:
@@ -108,6 +123,11 @@ func _ready() -> void:
 				return
 			_hud.show_lobby(tr("NET_CONNECTING").format({"address": address}), false)
 	_update_hud()
+
+
+func _exit_tree() -> void:
+	if transport == Transport.STEAM and lobby_id != 0 and SteamLink.started:
+		Steam.leaveLobby(lobby_id)
 
 
 func _notification(what: int) -> void:
@@ -275,6 +295,7 @@ func _start_match() -> void:
 	if mode != Mode.HOST or phase != Phase.LOBBY:
 		return
 	session.closed_for_join = true
+	_set_lobby_joinable(false)
 	var list: Array[int] = []
 	if not server_only:
 		list.append(NetSession.SERVER_ID)
@@ -409,7 +430,73 @@ func _back_to_lobby() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if mode == Mode.HOST:
 		session.closed_for_join = false
+		_set_lobby_joinable(true)
 	_show_lobby()
+
+
+# --- Steam の部屋 -------------------------------------------------------
+
+
+## 招待された人だけが入れる部屋を作る。できたら、その部屋で待ち受ける。
+func _create_steam_lobby() -> void:
+	if not SteamLink.start():
+		_close_with("NET_STEAM_MISSING")
+		return
+	phase = Phase.CONNECTING
+	_hud.show_lobby(tr("NET_STEAM_CREATING"), false)
+	Steam.lobby_created.connect(_on_lobby_created, CONNECT_ONE_SHOT)
+	Steam.createLobby(Steam.LOBBY_TYPE_PRIVATE, net_settings.max_players)
+
+
+func _on_lobby_created(result: int, created: int) -> void:
+	if not is_inside_tree():
+		return
+	if result != Steam.RESULT_OK:
+		_close_with("NET_STEAM_FAILED")
+		return
+	lobby_id = created
+	# テスト用アプリは他の開発者と共有なので、目印と版を書いておき、入る側で確かめる。
+	Steam.setLobbyData(lobby_id, "game", SteamLink.GAME_KEY)
+	Steam.setLobbyData(lobby_id, "version", NetSession.VERSION)
+	if session.host_steam(lobby_id) != OK:
+		_close_with("NET_STEAM_FAILED")
+		return
+	phase = Phase.LOBBY
+	_show_lobby()
+
+
+## 招待された部屋に入る。入れたら、目印と版を確かめてから部屋の持ち主へつなぐ。
+func _join_steam_lobby() -> void:
+	if not SteamLink.start():
+		_close_with("NET_STEAM_MISSING")
+		return
+	phase = Phase.CONNECTING
+	_hud.show_lobby(tr("NET_STEAM_JOINING"), false)
+	Steam.lobby_joined.connect(_on_lobby_joined)
+	Steam.joinLobby(lobby_id)
+
+
+func _on_lobby_joined(joined_lobby: int, _permissions: int, _locked: bool, response: int) -> void:
+	if joined_lobby != lobby_id or not is_inside_tree():
+		return
+	Steam.lobby_joined.disconnect(_on_lobby_joined)
+	if response != Steam.CHAT_ROOM_ENTER_RESPONSE_SUCCESS:
+		_close_with("NET_FAILED")
+		return
+	if Steam.getLobbyData(lobby_id, "game") != SteamLink.GAME_KEY:
+		_close_with("NET_FAILED")
+		return
+	if Steam.getLobbyData(lobby_id, "version") != NetSession.VERSION:
+		_close_with("NET_VERSION")
+		return
+	if session.join_steam(lobby_id) != OK:
+		_close_with("NET_FAILED")
+
+
+## 試合中は、招待を受けても部屋に入れないようにする。
+func _set_lobby_joinable(joinable: bool) -> void:
+	if transport == Transport.STEAM and lobby_id != 0:
+		Steam.setLobbyJoinable(lobby_id, joinable)
 
 
 ## 遊べなくなったことを知らせる。reason は翻訳キー。
@@ -424,7 +511,10 @@ func _close_with(reason: String) -> void:
 
 
 func _show_lobby() -> void:
-	if mode == Mode.HOST:
+	var count: int = session.peers().size() + (0 if server_only else 1)
+	if mode == Mode.HOST and transport == Transport.STEAM:
+		_hud.show_lobby(tr("NET_LOBBY_STEAM").format({"count": count}), true, true)
+	elif mode == Mode.HOST:
 		var addresses: PackedStringArray = []
 		for ip: String in IP.get_local_addresses():
 			if ip.count(".") == 3 and not ip.begins_with("127.") and not ip.begins_with("169.254."):
@@ -432,7 +522,7 @@ func _show_lobby() -> void:
 		var text: String = tr("NET_LOBBY_HOST").format({
 			"address": ", ".join(addresses) if not addresses.is_empty() else "127.0.0.1",
 			"port": _port(),
-			"count": session.peers().size() + (0 if server_only else 1),
+			"count": count,
 		})
 		_hud.show_lobby(text, true)
 	else:

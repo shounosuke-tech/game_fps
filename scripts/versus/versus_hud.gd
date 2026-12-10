@@ -7,6 +7,8 @@ signal again_requested
 signal title_requested
 ## 部屋を立てた人が、待合室で「始める」を押した
 signal start_requested
+## Steam の部屋を立てた人が「招待する」を押した
+signal invite_requested
 
 const CREAM: Color = Color("f4f0e0")
 const YELLOW: Color = Color("f2c14e")
@@ -24,6 +26,7 @@ var result_panel: Control
 var lobby_panel: Control
 var lobby_label: Label
 var start_button: Button
+var invite_button: Button
 var _result_rows: GridContainer
 var _again_button: Button
 var _notice_left: float = 0.0
@@ -97,10 +100,11 @@ func hide_result() -> void:
 	notice_label.show()
 
 
-## 待合室や、つながらないときの知らせを出す。can_start なら「始める」を出す。
-func show_lobby(text: String, can_start: bool) -> void:
+## 待合室や、つながらないときの知らせを出す。can_start なら「始める」、can_invite なら「招待する」を出す。
+func show_lobby(text: String, can_start: bool, can_invite: bool = false) -> void:
 	lobby_label.text = text
 	start_button.visible = can_start
+	invite_button.visible = can_invite
 	lobby_panel.show()
 	if can_start and not start_button.has_focus():
 		start_button.grab_focus.call_deferred()
@@ -187,6 +191,10 @@ func _build_lobby(root: Control) -> Control:
 	start_button.text = "NET_START"
 	start_button.pressed.connect(start_requested.emit)
 	buttons.add_child(start_button)
+	invite_button = Button.new()
+	invite_button.text = "NET_INVITE"
+	invite_button.pressed.connect(invite_requested.emit)
+	buttons.add_child(invite_button)
 	var title_button: Button = Button.new()
 	title_button.text = "VERSUS_TO_TITLE"
 	title_button.pressed.connect(title_requested.emit)
