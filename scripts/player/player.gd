@@ -147,9 +147,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		input.shoot_pressed = true
 	elif event.is_action_pressed("reload"):
 		input.reload_pressed = true
-	elif event is InputEventMouseButton and event.is_action_pressed(&"move_forward_alt"):
-		# ホイールの1目盛りで、1回の更新だけ前へ進む (ホイールでのタップストレイフ)。
-		input.forward_pulse = true
+	elif event is InputEventMouseButton:
+		# ホイールの1目盛りで、1回の更新だけ前へ進む (ホイールでのタップストレイフ)、またはジャンプする。
+		if event.is_action_pressed(&"move_forward_alt"):
+			input.forward_pulse = true
+		if event.is_action_pressed(&"jump_alt"):
+			input.jump_pulse = true
 
 
 func _process(delta: float) -> void:

@@ -6,8 +6,8 @@ extends RefCounted
 const DEFAULT_PATH: String = "user://settings.cfg"
 ## 割り当てを変えられる操作。並びは設定画面の並びになる。pause (Esc) は固定する。
 const ACTIONS: Array[StringName] = [
-	&"move_forward", &"move_forward_alt", &"move_back", &"move_left", &"move_right",
-	&"jump", &"sprint", &"crouch", &"shoot", &"aim", &"reload",
+	&"move_forward", &"move_forward_alt", &"move_back", &"move_left", &"move_right", &"sprint",
+	&"jump", &"jump_alt", &"crouch", &"shoot", &"aim", &"reload",
 	&"lean_left", &"lean_right", &"interact",
 ]
 const FIXED_KEYS: Array[Key] = [KEY_ESCAPE]
@@ -18,7 +18,7 @@ const MOUSE_BUTTONS: Array[MouseButton] = [
 ]
 ## ホイールの回転。押しっぱなしにできないので、1目盛りごとに1回だけ入る操作にだけ割り当てられる。
 const WHEEL_BUTTONS: Array[MouseButton] = [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]
-const WHEEL_ACTIONS: Array[StringName] = [&"move_forward_alt"]
+const WHEEL_ACTIONS: Array[StringName] = [&"move_forward_alt", &"jump_alt"]
 const MOUSE_SCALE_MIN: float = 0.1
 const MOUSE_SCALE_MAX: float = 3.0
 const MOUSE_SCALE_STEP: float = 0.1

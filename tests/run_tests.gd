@@ -1248,7 +1248,7 @@ func _press_key(code: Key) -> void:
 func _test_user_settings() -> void:
 	UserSettings.reset_to_defaults()
 	_check("初期設定ではジャンプは Space", InputMap.action_has_event(&"jump", _key(KEY_SPACE)), UserSettings.describe(UserSettings.event_of(&"jump")))
-	_check("Esc は割り当てられず、ホイールは前進 (2つ目) にしか割り当てられない", not UserSettings.can_bind(_key(KEY_ESCAPE)) and not UserSettings.can_bind(_mouse(MOUSE_BUTTON_WHEEL_UP)), "")
+	_check("Esc は割り当てられず、ホイールは前進とジャンプの2つ目にしか割り当てられない", not UserSettings.can_bind(_key(KEY_ESCAPE)) and not UserSettings.can_bind(_mouse(MOUSE_BUTTON_WHEEL_UP)), "")
 	var swapped: StringName = UserSettings.bind(&"jump", _key(KEY_K))
 	_check("ジャンプを K に変えられる", swapped == &"" and InputMap.action_has_event(&"jump", _key(KEY_K)) and not InputMap.action_has_event(&"jump", _key(KEY_SPACE)), UserSettings.describe(UserSettings.event_of(&"jump")))
 	swapped = UserSettings.bind(&"jump", _key(KEY_W))
@@ -1904,7 +1904,7 @@ func _test_wheel_forward() -> void:
 	var wheel: InputEventMouseButton = InputEventMouseButton.new()
 	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
 	wheel.pressed = true
-	_check("ホイールは前進 (2つ目) にだけ割り当てられる", UserSettings.can_bind(wheel, &"move_forward_alt") and not UserSettings.can_bind(wheel, &"jump") and not UserSettings.can_bind(wheel), "")
+	_check("ホイールは前進とジャンプの2つ目にだけ割り当てられる", UserSettings.can_bind(wheel, &"move_forward_alt") and UserSettings.can_bind(wheel, &"jump_alt") and not UserSettings.can_bind(wheel, &"jump") and not UserSettings.can_bind(wheel), "")
 	_check("前進 (2つ目) は最初は割り当てなし", UserSettings.event_of(&"move_forward_alt") == null and UserSettings.describe(null) == "-", UserSettings.event_of(&"move_forward_alt"))
 	UserSettings.bind(&"move_forward_alt", wheel)
 	UserSettings.load_settings()
@@ -1936,6 +1936,27 @@ func _test_wheel_forward() -> void:
 	var after: Vector3 = Vector3(_player.velocity.x, 0, _player.velocity.z)
 	var turned: float = rad_to_deg(absf(before.signed_angle_to(after, Vector3.UP)))
 	_check("空中でホイールを回すと、前へ向きが曲がる (タップストレイフ)", not _player.is_on_floor() and absf(turned - _player.settings.tap_strafe_turn) < 6.0 and after.z < 0.0, [turned, after])
+	await _seconds(1.0)
+
+	# ジャンプの2つ目にホイールの上を割り当てると、1目盛りで1回跳ぶ。
+	var up: InputEventMouseButton = InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_WHEEL_UP
+	up.pressed = true
+	UserSettings.bind(&"jump_alt", up)
+	await _place(FAR + Vector3(0, 0.05, 0))
+	var start_y: float = _player.global_position.y
+	Input.parse_input_event(up)
+	var up_released: InputEventMouseButton = up.duplicate() as InputEventMouseButton
+	up_released.pressed = false
+	Input.parse_input_event(up_released)
+	await _seconds(0.25)
+	_check("ジャンプの2つ目のホイールで跳ぶ", _player.global_position.y > start_y + 0.5, _player.global_position.y - start_y)
+	var jump_input: PlayerInput = PlayerInput.new()
+	jump_input.jump_pulse = true
+	jump_input.read_local()
+	var pulsed: bool = jump_input.jump_pressed
+	jump_input.read_local()
+	_check("ホイールの1目盛りで、1回だけジャンプを押したことになる", pulsed and not jump_input.jump_pressed, pulsed)
 	await _seconds(1.0)
 	floor_box.queue_free()
 	UserSettings.reset_to_defaults()

@@ -17,6 +17,8 @@ var shoot_pressed: bool = false
 var reload_pressed: bool = false
 ## ホイールで前進した。ホイールは押しっぱなしにできないので、次の1回の更新だけ前へ進む。
 var forward_pulse: bool = false
+## ホイールでジャンプした。次の1回の更新だけ、ジャンプを押したことにする。
+var jump_pulse: bool = false
 
 
 ## キーボードとマウスの、押し続けている入力を読む。物理の更新ごとに呼ぶ。
@@ -29,8 +31,10 @@ func read_local() -> void:
 	move = Vector2(
 		Input.get_axis("move_left", "move_right"), Input.get_action_strength("move_back") - forward
 	).limit_length(1.0)
-	jump_held = Input.is_action_pressed("jump")
-	jump_pressed = Input.is_action_just_pressed("jump")
+	# ジャンプも2つ目の割り当て (ホイールなど) でできる。
+	jump_held = Input.is_action_pressed("jump") or Input.is_action_pressed("jump_alt") or jump_pulse
+	jump_pressed = Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("jump_alt") or jump_pulse
+	jump_pulse = false
 	sprint = Input.is_action_pressed("sprint")
 	crouch = Input.is_action_pressed("crouch")
 	aim = Input.is_action_pressed("aim")
@@ -48,6 +52,7 @@ func consume_presses() -> void:
 func clear() -> void:
 	move = Vector2.ZERO
 	forward_pulse = false
+	jump_pulse = false
 	jump_held = false
 	sprint = false
 	crouch = false
