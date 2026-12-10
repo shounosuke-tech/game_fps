@@ -6,16 +6,19 @@ extends RefCounted
 const DEFAULT_PATH: String = "user://settings.cfg"
 ## 割り当てを変えられる操作。並びは設定画面の並びになる。pause (Esc) は固定する。
 const ACTIONS: Array[StringName] = [
-	&"move_forward", &"move_back", &"move_left", &"move_right",
+	&"move_forward", &"move_forward_alt", &"move_back", &"move_left", &"move_right",
 	&"jump", &"sprint", &"crouch", &"shoot", &"aim", &"reload",
 	&"lean_left", &"lean_right", &"interact",
 ]
 const FIXED_KEYS: Array[Key] = [KEY_ESCAPE]
-## 割り当てられるマウスボタン。ホイールは押しっぱなしにできないので除く。
+## 割り当てられるマウスボタン (ホイールの回転は WHEEL_BUTTONS)。
 const MOUSE_BUTTONS: Array[MouseButton] = [
 	MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE,
 	MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2,
 ]
+## ホイールの回転。押しっぱなしにできないので、1目盛りごとに1回だけ入る操作にだけ割り当てられる。
+const WHEEL_BUTTONS: Array[MouseButton] = [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]
+const WHEEL_ACTIONS: Array[StringName] = [&"move_forward_alt"]
 const MOUSE_SCALE_MIN: float = 0.1
 const MOUSE_SCALE_MAX: float = 3.0
 const MOUSE_SCALE_STEP: float = 0.1
@@ -47,8 +50,12 @@ static func load_settings() -> void:
 		return
 	mouse_scale = _clamp_scale(float(file.get_value("mouse", "scale", 1.0)))
 	for action: StringName in ACTIONS:
-		var event: InputEvent = _decode(str(file.get_value("keys", action, "")))
-		if event and can_bind(event):
+		var text: String = str(file.get_value("keys", action, ""))
+		if text == "none":
+			_set_event(action, null)
+			continue
+		var event: InputEvent = _decode(text)
+		if event and can_bind(event, action):
 			_set_event(action, event)
 
 
@@ -68,7 +75,8 @@ static func bind(action: StringName, event: InputEvent) -> StringName:
 	var swapped: StringName = &""
 	for other: StringName in ACTIONS:
 		if other != action and same_input(event_of(other), wanted):
-			_set_event(other, previous)
+			# 元の入力をその操作に割り当てられなければ (ホイールなど)、その操作は割り当てなしにする。
+			_set_event(other, previous if previous and can_bind(previous, other) else null)
 			swapped = other
 	_set_event(action, wanted)
 	save_settings()
@@ -87,14 +95,19 @@ static func set_mouse_scale(value: float) -> void:
 	save_settings()
 
 
-## 割り当てに使える入力なら true。Esc やホイールは使えない。
-static func can_bind(event: InputEvent) -> bool:
+## 割り当てに使える入力なら true。Esc は使えない。ホイールの回転は WHEEL_ACTIONS にだけ使える。
+## action を省くと、どの操作にも使える入力かを調べる。
+static func can_bind(event: InputEvent, action: StringName = &"") -> bool:
 	var key: InputEventKey = event as InputEventKey
 	if key:
 		var code: Key = key.physical_keycode if key.physical_keycode != KEY_NONE else key.keycode
 		return code != KEY_NONE and code not in FIXED_KEYS
 	var button: InputEventMouseButton = event as InputEventMouseButton
-	return button != null and button.button_index in MOUSE_BUTTONS
+	if button == null:
+		return false
+	if button.button_index in WHEEL_BUTTONS:
+		return action in WHEEL_ACTIONS
+	return button.button_index in MOUSE_BUTTONS
 
 
 ## 押されたキーやボタンから、割り当てに使う形 (キーは物理位置、マウスはボタン番号だけ) を作る。
@@ -156,7 +169,8 @@ static func _remember_defaults() -> void:
 	if not _defaults.is_empty():
 		return
 	for action: StringName in ACTIONS:
-		_defaults[action] = normalize(event_of(action))
+		var event: InputEvent = event_of(action)
+		_defaults[action] = normalize(event) if event else null
 
 
 static func _apply_defaults() -> void:
@@ -164,9 +178,11 @@ static func _apply_defaults() -> void:
 		_set_event(action, _defaults[action])
 
 
+## event が null なら、割り当てなしにする。
 static func _set_event(action: StringName, event: InputEvent) -> void:
 	InputMap.action_erase_events(action)
-	InputMap.action_add_event(action, event)
+	if event:
+		InputMap.action_add_event(action, event)
 
 
 static func _clamp_scale(value: float) -> float:
@@ -174,6 +190,8 @@ static func _clamp_scale(value: float) -> float:
 
 
 static func _encode(event: InputEvent) -> String:
+	if event == null:
+		return "none"
 	if event is InputEventKey:
 		return "key:%d" % (event as InputEventKey).physical_keycode
 	if event is InputEventMouseButton:

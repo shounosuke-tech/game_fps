@@ -90,7 +90,7 @@ func _capture(event: InputEvent) -> void:
 		_message.text = ""
 		_refresh()
 		return
-	if not UserSettings.can_bind(event):
+	if not UserSettings.can_bind(event, waiting_action):
 		return
 	var action: StringName = waiting_action
 	waiting_action = &""

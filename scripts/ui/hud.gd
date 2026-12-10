@@ -17,9 +17,13 @@ const DIGITS: Array[int] = [
 	0b111_101_111_101_111, 0b111_101_111_001_111,
 ]
 const DIGIT_SCALE: int = 2
+## 開発中の起動 (デバッグ版) だけ、今の速さ (m/s) を左下に出す。数値の調整に使う。販売用の書き出しでは出ない
+const SPEED_POSITION: Vector2 = Vector2(8, 150)
 
 @export var weapon: Weapon
 @export var player: Player
+
+var show_speed: bool = OS.is_debug_build()
 
 var _mark_left: float = 0.0
 var _mark_color: Color = CREAM
@@ -67,14 +71,39 @@ func _draw() -> void:
 		_draw_number(state.reserve, Vector2(312 - size_max * 6 - 6, 164), reserve_color)
 
 	_draw_health()
+	if show_speed:
+		_draw_speed()
+
+
+## 今の水平の速さを、小数1桁で描く。
+func _draw_speed() -> void:
+	var speed: float = Vector2(player.velocity.x, player.velocity.z).length()
+	var text: String = "%.1f" % speed
+	_draw_text(text, SPEED_POSITION + Vector2(_text_width(text), 0), CREAM)
 
 
 ## 数字を、right_top を右上の角として右寄せで描く。
 func _draw_number(value: int, right_top: Vector2, color: Color) -> void:
-	var text: String = str(value)
-	var width: int = 4 * DIGIT_SCALE
+	_draw_text(str(value), right_top, color)
+
+
+func _text_width(text: String) -> int:
+	var width: int = 0
 	for i: int in text.length():
-		var left: Vector2 = right_top + Vector2((i - text.length()) * width, 0)
+		width += 2 * DIGIT_SCALE if text[i] == "." else 4 * DIGIT_SCALE
+	return width
+
+
+## 数字と小数点を、right_top を右上の角として右寄せで描く。
+func _draw_text(text: String, right_top: Vector2, color: Color) -> void:
+	var left: Vector2 = right_top - Vector2(_text_width(text), 0)
+	for i: int in text.length():
+		if text[i] == ".":
+			var point: Vector2 = left + Vector2(0, 4 * DIGIT_SCALE)
+			draw_rect(Rect2(point - Vector2.ONE, Vector2.ONE * (DIGIT_SCALE + 2)), DARK)
+			draw_rect(Rect2(point, Vector2.ONE * DIGIT_SCALE), color)
+			left.x += 2 * DIGIT_SCALE
+			continue
 		var bits: int = DIGITS[text.unicode_at(i) - 48]
 		for row: int in 5:
 			for column: int in 3:
@@ -85,6 +114,7 @@ func _draw_number(value: int, right_top: Vector2, color: Color) -> void:
 			for column: int in 3:
 				if bits & (1 << (14 - row * 3 - column)):
 					draw_rect(Rect2(left + Vector2(column, row) * DIGIT_SCALE, Vector2.ONE * DIGIT_SCALE), color)
+		left.x += 4 * DIGIT_SCALE
 
 
 func _draw_health() -> void:

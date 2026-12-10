@@ -39,6 +39,7 @@ func _run() -> void:
 		await _test_momentum()
 	_test_pitch()
 	await _test_lean()
+	await _test_wheel_forward()
 	Engine.physics_ticks_per_second = 60
 	print("--- 射撃")
 	_test_weapon_state()
@@ -1247,7 +1248,7 @@ func _press_key(code: Key) -> void:
 func _test_user_settings() -> void:
 	UserSettings.reset_to_defaults()
 	_check("初期設定ではジャンプは Space", InputMap.action_has_event(&"jump", _key(KEY_SPACE)), UserSettings.describe(UserSettings.event_of(&"jump")))
-	_check("Esc とホイールは割り当てられない", not UserSettings.can_bind(_key(KEY_ESCAPE)) and not UserSettings.can_bind(_mouse(MOUSE_BUTTON_WHEEL_UP)), "")
+	_check("Esc は割り当てられず、ホイールは前進 (2つ目) にしか割り当てられない", not UserSettings.can_bind(_key(KEY_ESCAPE)) and not UserSettings.can_bind(_mouse(MOUSE_BUTTON_WHEEL_UP)), "")
 	var swapped: StringName = UserSettings.bind(&"jump", _key(KEY_K))
 	_check("ジャンプを K に変えられる", swapped == &"" and InputMap.action_has_event(&"jump", _key(KEY_K)) and not InputMap.action_has_event(&"jump", _key(KEY_SPACE)), UserSettings.describe(UserSettings.event_of(&"jump")))
 	swapped = UserSettings.bind(&"jump", _key(KEY_W))
@@ -1896,3 +1897,47 @@ func _test_net_steam_missing() -> void:
 	VersusMain.next_mode = VersusMain.Mode.OFFLINE
 	Title.go_to(self)
 	await _seconds(0.3)
+
+
+## 前進の2つ目の割り当てにホイールを使う。1目盛りごとに1回の更新だけ前へ進み、空中ならタップストレイフになる。
+func _test_wheel_forward() -> void:
+	var wheel: InputEventMouseButton = InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	_check("ホイールは前進 (2つ目) にだけ割り当てられる", UserSettings.can_bind(wheel, &"move_forward_alt") and not UserSettings.can_bind(wheel, &"jump") and not UserSettings.can_bind(wheel), "")
+	_check("前進 (2つ目) は最初は割り当てなし", UserSettings.event_of(&"move_forward_alt") == null and UserSettings.describe(null) == "-", UserSettings.event_of(&"move_forward_alt"))
+	UserSettings.bind(&"move_forward_alt", wheel)
+	UserSettings.load_settings()
+	var saved: InputEventMouseButton = UserSettings.event_of(&"move_forward_alt") as InputEventMouseButton
+	_check("ホイールの割り当てを保存し、次の起動でも使う", saved != null and saved.button_index == MOUSE_BUTTON_WHEEL_DOWN and UserSettings.describe(saved) == tr("MOUSE_BUTTON_5"), saved)
+
+	var input: PlayerInput = PlayerInput.new()
+	input.forward_pulse = true
+	input.read_local()
+	var first: Vector2 = input.move
+	input.read_local()
+	_check("ホイールの1目盛りで、1回の更新だけ前へ進む", first == Vector2(0, -1) and input.move == Vector2.ZERO, [first, input.move])
+
+	# 空中で横へ飛びながらホイールを回すと、前へ向きが曲がる。
+	var floor_box: StaticBody3D = _spawn_box(Vector3(0, -0.25, 0), Vector3(40, 0.5, 40))
+	await _place(FAR + Vector3(0, 0.05, 0))
+	Input.action_press("jump")
+	await physics_frame
+	Input.action_release("jump")
+	await _seconds(0.1)
+	_player.velocity = Vector3(8, _player.velocity.y, 0)
+	var before: Vector3 = Vector3(_player.velocity.x, 0, _player.velocity.z)
+	Input.parse_input_event(wheel)
+	var released: InputEventMouseButton = wheel.duplicate() as InputEventMouseButton
+	released.pressed = false
+	Input.parse_input_event(released)
+	await physics_frame
+	await physics_frame
+	var after: Vector3 = Vector3(_player.velocity.x, 0, _player.velocity.z)
+	var turned: float = rad_to_deg(absf(before.signed_angle_to(after, Vector3.UP)))
+	_check("空中でホイールを回すと、前へ向きが曲がる (タップストレイフ)", not _player.is_on_floor() and absf(turned - _player.settings.tap_strafe_turn) < 6.0 and after.z < 0.0, [turned, after])
+	await _seconds(1.0)
+	floor_box.queue_free()
+	UserSettings.reset_to_defaults()
+	_check("初期設定に戻すと、前進 (2つ目) は割り当てなしに戻る", UserSettings.event_of(&"move_forward_alt") == null, UserSettings.event_of(&"move_forward_alt"))
+	await _seconds(0.1)
