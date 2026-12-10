@@ -9,3 +9,4 @@ score_limit = 15
 respawn_delay = 3.0
 bot_count = 7
 spawn_reserve = 16
+player_health = 200

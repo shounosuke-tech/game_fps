@@ -43,6 +43,8 @@ var skill: Skill.Id = Skill.Id.NONE
 var input: PlayerInput = PlayerInput.new()
 ## 最後にダメージを与えた相手。倒されたとき、誰に倒されたかを知るために使う。
 var last_attacker: Node = null
+## 体力の上限。0 なら設定 (settings.max_health) のまま。対戦では、場に出す前に対戦用の値を入れる。
+var max_health: int = 0
 
 var yaw: float = 0.0
 var pitch: float = 0.0
@@ -96,7 +98,9 @@ var _body_layer: int
 
 
 func _ready() -> void:
-	health = settings.max_health
+	if max_health <= 0:
+		max_health = settings.max_health
+	health = max_health
 	yaw = rotation.y
 	rotation = Vector3.ZERO
 	_eye_height = _stand_eye_height
@@ -257,7 +261,7 @@ func take_damage(amount: int, source: Node = null) -> bool:
 
 ## 指定した位置と向きで生き返る。体力、姿勢、銃を初期の状態に戻す。対戦モードで使う。
 func respawn(at: Transform3D, reserve: int) -> void:
-	health = settings.max_health
+	health = max_health
 	last_attacker = null
 	global_position = at.origin
 	yaw = at.basis.get_euler().y
@@ -298,7 +302,7 @@ func own_rids() -> Array[RID]:
 func heal(amount: int) -> int:
 	if health <= 0:
 		return 0
-	var healed: int = clampi(settings.max_health - health, 0, amount)
+	var healed: int = clampi(max_health - health, 0, amount)
 	health += healed
 	return healed
 

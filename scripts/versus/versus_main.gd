@@ -95,6 +95,7 @@ func id_of(player: Player) -> int:
 func _add_player(is_local: bool) -> Player:
 	var player: Player = PLAYER_SCENE.instantiate() as Player
 	player.local = is_local
+	player.max_health = settings.player_health
 	player.name = "Player%d" % players.size()
 	if not is_local:
 		var bot: BotController = BotController.new()

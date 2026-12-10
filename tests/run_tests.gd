@@ -1525,7 +1525,7 @@ func _test_versus_match() -> void:
 	title.versus_button.pressed.emit()
 	await _seconds(1.0)
 	var main: VersusMain = _versus_main()
-	_check("対戦を選ぶと、人1人とボット7体の試合が始まる", main != null and main.players.size() == 8 and main.local_player.local and main.players.filter(func(p: Player) -> bool: return p.local).size() == 1, current_scene)
+	_check("対戦を選ぶと、人1人とボット7体の試合が始まる", main != null and main.players.size() == 8 and main.local_player.max_health == main.settings.player_health and main.local_player.local and main.players.filter(func(p: Player) -> bool: return p.local).size() == 1, current_scene)
 	var spread: float = INF
 	for a: Player in main.players:
 		for b: Player in main.players:
@@ -1535,7 +1535,7 @@ func _test_versus_match() -> void:
 	var downs: Array[int] = [0]
 	for player: Player in main.players:
 		player.died.connect(func() -> void: downs[0] += 1)
-	await _seconds(20.0)
+	await _seconds(30.0)
 	var total: int = 0
 	for id: int in main.players.size():
 		total += main.rules.score(id)
@@ -1559,7 +1559,7 @@ func _test_versus_match() -> void:
 	for marker: Node in get_nodes_in_group("spawn_points"):
 		if Vector2((marker as Node3D).global_position.x - me.global_position.x, (marker as Node3D).global_position.z - me.global_position.z).length() < 0.5:
 			on_spawn = true
-	_check("決めた時間で、復活地点に生き返る", me.health == 100 and on_spawn and me.weapon.state.reserve >= main.settings.spawn_reserve, [me.health, me.global_position, me.weapon.state.reserve])
+	_check("決めた時間で、復活地点に生き返る", me.health == main.settings.player_health and on_spawn and me.weapon.state.reserve >= main.settings.spawn_reserve, [me.health, me.global_position, me.weapon.state.reserve])
 	_check("生き返ると、倒れた表示は消える", hud.down_label.text == "", hud.down_label.text)
 
 	# 時間切れで終わり、順位が出る。

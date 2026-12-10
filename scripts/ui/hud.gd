@@ -88,7 +88,7 @@ func _draw_number(value: int, right_top: Vector2, color: Color) -> void:
 
 
 func _draw_health() -> void:
-	var ratio: float = float(player.health) / player.settings.max_health
+	var ratio: float = float(player.health) / player.max_health
 	var filled: int = ceili(ratio * HEALTH_BLOCKS)
 	draw_rect(Rect2(7, 163, HEALTH_BLOCKS * 6 + 1, 12), DARK)
 	for i: int in HEALTH_BLOCKS:
