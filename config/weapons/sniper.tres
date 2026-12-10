@@ -1,19 +1,34 @@
-[gd_resource type="Resource" script_class="WeaponSettings" load_steps=6 format=3]
+[gd_resource type="Resource" script_class="WeaponSettings" format=3]
 
 [ext_resource type="Script" path="res://scripts/weapon/weapon_settings.gd" id="1"]
-[ext_resource type="Texture2D" path="res://assets/sprites/placeholder_view_sniper.png" id="view"]
-[ext_resource type="Texture2D" path="res://assets/sprites/placeholder_world_sniper.png" id="world"]
-[ext_resource type="AudioStream" path="res://assets/sounds/placeholder_shoot_sniper.wav" id="shoot"]
-[ext_resource type="AudioStream" path="res://assets/sounds/placeholder_bolt.wav" id="cycle"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/sniper_view.png" id="view"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/sniper_ads.png" id="ads"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/sniper_world.png" id="world"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/casing_brass.png" id="casing"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/shoot_sniper.wav" id="shoot"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/mag_out_rifle.wav" id="mag_out"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/mag_in_rifle.wav" id="mag_in"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/bolt.wav" id="rack"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/bolt.wav" id="cycle"]
 
 [resource]
 script = ExtResource("1")
 name_key = "WEAPON_SNIPER"
 view_texture = ExtResource("view")
+view_frames = 5
+ads_texture = ExtResource("ads")
+muzzle_point = Vector2(165, 101)
+ads_muzzle_point = Vector2(160, 98)
+eject_point = Vector2(203, 125)
+casing_texture = ExtResource("casing")
+eject_on_cycle = true
 world_texture = ExtResource("world")
 shoot_sound = ExtResource("shoot")
 cycle_sound = ExtResource("cycle")
 cycle_delay = 0.45
+mag_out_sound = ExtResource("mag_out")
+mag_in_sound = ExtResource("mag_in")
+rack_sound = ExtResource("rack")
 damage = 140
 weak_point_multiplier = 1.5
 shots_per_second = 0.83

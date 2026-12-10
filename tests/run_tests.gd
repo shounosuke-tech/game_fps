@@ -62,6 +62,7 @@ func _run() -> void:
 	_test_net_parts()
 	await _test_versus_combat()
 	await _test_weapons_in_hand()
+	await _test_gun_view()
 	# 音の再生中に終了するとエラーになるため、片付けて音声処理を待つ。
 	_player.queue_free()
 	for child: Node in root.get_children():
@@ -1323,7 +1324,7 @@ func _test_stage_flow() -> void:
 	_check("時間の表示", ResultScreen.format_time(75.46) == "1:15.4", ResultScreen.format_time(75.46))
 	for locale: String in ["ja", "en"]:
 		TranslationServer.set_locale(locale)
-		for key: String in ["RESULT_DEATH", "RESULT_CLEAR", "RESULT_TIME", "HINT_RETRY", "HINT_AGAIN", "HINT_EXIT_CLOSED", "HINT_DOOR_ENEMIES", "HINT_DOOR_TARGETS", "HINT_JUMP", "HINT_CROUCH", "HINT_SLIDE", "HINT_SHOOT", "HINT_WEAK_POINT", "PAUSE_TITLE", "PAUSE_RESUME", "PAUSE_SETTINGS", "SETTINGS_TITLE", "SETTINGS_MOUSE", "SETTINGS_RESET", "SETTINGS_BACK", "SETTINGS_PRESS", "SETTINGS_WAITING", "SETTINGS_SWAPPED", "MOUSE_BUTTON_1", "MOUSE_BUTTON_2", "MOUSE_BUTTON_3", "MOUSE_BUTTON_8", "MOUSE_BUTTON_9", "HINT_DOOR_SKILL", "SKILL_WEAK_POINT", "SKILL_WEAK_POINT_HINT", "SKILL_WEAK_POINT_GOT", "SKILL_KILL_HEAL", "SKILL_KILL_HEAL_HINT", "SKILL_KILL_HEAL_GOT", "TITLE_NAME", "TITLE_SINGLE", "TITLE_VERSUS", "TITLE_QUIT", "PAUSE_QUIT", "VERSUS_YOU", "VERSUS_BOT", "VERSUS_SCORE", "VERSUS_KILLED_BY", "VERSUS_DOWN", "VERSUS_RESPAWN", "VERSUS_YOU_DOWNED", "VERSUS_RESULT", "VERSUS_RANK", "VERSUS_AGAIN", "VERSUS_TO_TITLE"] + UserSettings.ACTIONS.map(func(action: StringName) -> String: return "ACTION_" + String(action).to_upper()):
+		for key: String in ["RESULT_DEATH", "RESULT_CLEAR", "RESULT_TIME", "HINT_RETRY", "HINT_AGAIN", "HINT_EXIT_CLOSED", "HINT_DOOR_ENEMIES", "HINT_DOOR_TARGETS", "HINT_JUMP", "HINT_CROUCH", "HINT_SLIDE", "HINT_SHOOT", "HINT_WEAK_POINT", "PAUSE_TITLE", "PAUSE_RESUME", "PAUSE_SETTINGS", "SETTINGS_TITLE", "SETTINGS_MOUSE", "SETTINGS_RESET", "SETTINGS_BACK", "SETTINGS_PRESS", "SETTINGS_WAITING", "SETTINGS_SWAPPED", "SETTINGS_HAND", "SETTINGS_HAND_RIGHT", "SETTINGS_HAND_LEFT", "MOUSE_BUTTON_1", "MOUSE_BUTTON_2", "MOUSE_BUTTON_3", "MOUSE_BUTTON_8", "MOUSE_BUTTON_9", "HINT_DOOR_SKILL", "SKILL_WEAK_POINT", "SKILL_WEAK_POINT_HINT", "SKILL_WEAK_POINT_GOT", "SKILL_KILL_HEAL", "SKILL_KILL_HEAL_HINT", "SKILL_KILL_HEAL_GOT", "TITLE_NAME", "TITLE_SINGLE", "TITLE_VERSUS", "TITLE_QUIT", "PAUSE_QUIT", "VERSUS_YOU", "VERSUS_BOT", "VERSUS_SCORE", "VERSUS_KILLED_BY", "VERSUS_DOWN", "VERSUS_RESPAWN", "VERSUS_YOU_DOWNED", "VERSUS_RESULT", "VERSUS_RANK", "VERSUS_AGAIN", "VERSUS_TO_TITLE"] + UserSettings.ACTIONS.map(func(action: StringName) -> String: return "ACTION_" + String(action).to_upper()):
 			if tr(key) == key:
 				_check("翻訳がある", false, [locale, key])
 	current_scene.queue_free()
@@ -1358,13 +1359,14 @@ func _test_user_settings() -> void:
 	UserSettings.set_mouse_scale(5.0)
 	_check("マウス感度の倍率は上限で止まる", is_equal_approx(UserSettings.mouse_scale, UserSettings.MOUSE_SCALE_MAX), UserSettings.mouse_scale)
 	UserSettings.set_mouse_scale(1.5)
+	UserSettings.set_left_handed(true)
 	# 保存した設定を、起動し直したつもりで読み直す。
 	UserSettings.load_settings()
-	_check("割り当てとマウス感度は保存され、次の起動でも残る", InputMap.action_has_event(&"jump", _key(KEY_W)) and InputMap.action_has_event(&"move_forward", _key(KEY_K)) and InputMap.action_has_event(&"reload", _mouse(MOUSE_BUTTON_RIGHT)) and is_equal_approx(UserSettings.mouse_scale, 1.5), [UserSettings.key_names(), UserSettings.mouse_scale])
+	_check("割り当てとマウス感度は保存され、次の起動でも残る", InputMap.action_has_event(&"jump", _key(KEY_W)) and InputMap.action_has_event(&"move_forward", _key(KEY_K)) and InputMap.action_has_event(&"reload", _mouse(MOUSE_BUTTON_RIGHT)) and is_equal_approx(UserSettings.mouse_scale, 1.5) and UserSettings.left_handed, [UserSettings.key_names(), UserSettings.mouse_scale])
 	var player_settings: PlayerSettings = load("res://config/player_settings.tres") as PlayerSettings
 	_check("設定ファイルの基本値は書き換えない", is_equal_approx(player_settings.mouse_sensitivity, 0.1), player_settings.mouse_sensitivity)
 	UserSettings.reset_to_defaults()
-	_check("初期設定に戻せる", InputMap.action_has_event(&"jump", _key(KEY_SPACE)) and InputMap.action_has_event(&"move_forward", _key(KEY_W)) and is_equal_approx(UserSettings.mouse_scale, 1.0), UserSettings.key_names())
+	_check("初期設定に戻せる", InputMap.action_has_event(&"jump", _key(KEY_SPACE)) and InputMap.action_has_event(&"move_forward", _key(KEY_W)) and is_equal_approx(UserSettings.mouse_scale, 1.0) and not UserSettings.left_handed, UserSettings.key_names())
 
 
 func _mouse(button: MouseButton) -> InputEventMouseButton:
@@ -1804,6 +1806,42 @@ func _test_weapons_in_hand() -> void:
 	me.queue_free()
 	target.queue_free()
 	await _seconds(0.3)
+
+
+## W-3: 手元の絵 (画面全体の5枚)、撃った絵、薬莢、リロードの絵、左利きの反転。
+func _test_gun_view() -> void:
+	await _place(Vector3(4, 0.05, 8))
+	var me: Player = _spawn_versus(Vector3(0, 0.05, 6), false)
+	me.local = true
+	await _seconds(0.4)
+	var weapon: Weapon = me.weapon
+	var view: CanvasLayer = weapon.get_node("View") as CanvasLayer
+	var sprite: Sprite2D = weapon.get_node("View/Gun/Sprite") as Sprite2D
+	_check("対戦の銃は画面全体の絵を5枚並べて持ち、左上に置く", sprite.hframes == 5 and not sprite.centered and sprite.frame == Weapon.FRAME_IDLE, [sprite.hframes, sprite.centered, sprite.frame])
+	me.input.shoot_pressed = true
+	await physics_frame
+	await process_frame
+	var casings: int = view.get_children().filter(func(node: Node) -> bool: return node is Casing).size()
+	_check("撃つと撃った瞬間の絵になり、薬莢が飛ぶ", sprite.frame == Weapon.FRAME_FIRE and casings == 1, [sprite.frame, casings])
+	await _seconds(0.2)
+	_check("少したつと構えの絵に戻る", sprite.frame == Weapon.FRAME_IDLE, sprite.frame)
+	await _seconds(1.0)
+	casings = view.get_children().filter(func(node: Node) -> bool: return node is Casing).size()
+	_check("薬莢はしばらくすると消える", casings == 0, casings)
+	weapon.state.ammo = 0
+	await _seconds(0.05)
+	_check("ハンドガンは撃ち尽くすと遊底が下がったまま", sprite.frame == Weapon.FRAME_CYCLE, sprite.frame)
+	weapon.reload()
+	await _seconds(weapon.settings.reload_time * 0.4)
+	_check("リロードの途中は弾倉を抜いた絵になる", sprite.frame == Weapon.FRAME_RELOAD_OUT, sprite.frame)
+	UserSettings.set_left_handed(true)
+	await _seconds(0.05)
+	_check("左手の設定では、手元の画面を左右反転する", view.transform == Weapon.MIRROR, view.transform)
+	UserSettings.set_left_handed(false)
+	await _seconds(0.05)
+	_check("右手に戻すと反転しない", view.transform == Transform2D.IDENTITY, view.transform)
+	me.queue_free()
+	await _seconds(0.1)
 
 
 func _versus_main() -> VersusMain:

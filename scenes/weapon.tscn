@@ -40,10 +40,18 @@ texture = ExtResource("4")
 [node name="Sprite" type="Sprite2D" parent="View/Gun"]
 texture = ExtResource("3")
 
+[node name="AdsSprite" type="Sprite2D" parent="View/Gun"]
+visible = false
+centered = false
+
 [node name="ShootSound" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("s_shoot")
 volume_db = 0.0
 max_polyphony = 3
+
+[node name="ReloadSound" type="AudioStreamPlayer" parent="."]
+volume_db = -3.0
+max_polyphony = 2
 
 [node name="CycleSound" type="AudioStreamPlayer" parent="."]
 volume_db = -4.0

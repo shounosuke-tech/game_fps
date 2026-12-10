@@ -16,7 +16,13 @@ const DIGITS: Array[int] = [
 	0b101_101_111_001_001, 0b111_100_111_001_111, 0b111_100_111_101_111, 0b111_001_010_010_010,
 	0b111_101_111_101_111, 0b111_101_111_001_111,
 ]
+## 3x5 ドットの斜線 (弾倉と予備の仕切り)
+const SLASH: int = 0b001_001_010_100_100
 const DIGIT_SCALE: int = 2
+## 弾の数の右端と上端 (ドット)、弾倉・斜線・予備の間の空き
+const AMMO_RIGHT: int = 312
+const AMMO_TOP: int = 164
+const AMMO_GAP: int = 2
 ## 開発中の起動 (デバッグ版) だけ、今の速さ (m/s) を左下に出す。数値の調整に使う。販売用の書き出しでは出ない
 const SPEED_POSITION: Vector2 = Vector2(8, 150)
 ## 弾倉の弾を1発ずつの絵で描く上限。これより多い銃は数字で示す
@@ -115,28 +121,26 @@ func _draw_slots() -> void:
 
 ## 弾倉と予備の弾。少ない弾倉は1発ずつの絵で、多い弾倉は数字で示す。
 func _draw_ammo(state: WeaponState) -> void:
+	# 「弾倉 / 予備」の順に、ひとまとまりで右寄せにする。
 	var size_max: int = weapon.settings.magazine_size
 	var empty_color: Color = RED if state.ammo == 0 else DIM
-	var left: int = 312
+	var reserve_text: String = str(state.reserve)
+	var reserve_left: int = AMMO_RIGHT - _text_width(reserve_text)
+	var slash_left: int = reserve_left - AMMO_GAP - _text_width("/")
+	var magazine_right: int = slash_left - AMMO_GAP
 	if size_max <= MAX_ROUND_ICONS:
 		for i: int in size_max:
-			var at: Vector2 = Vector2(312 - (size_max - i) * 6, 164)
+			var at: Vector2 = Vector2(magazine_right - (size_max - i) * 6 + 2, AMMO_TOP)
 			draw_rect(Rect2(at - Vector2.ONE, Vector2(6, 12)), DARK)
 			if i < state.ammo:
 				draw_rect(Rect2(at, Vector2(4, 10)), YELLOW)
 			else:
 				draw_rect(Rect2(at + Vector2(0, 8), Vector2(4, 2)), empty_color)
-		left = 312 - size_max * 6
 	else:
-		_draw_number(state.ammo, Vector2(312, 164), YELLOW if state.ammo > 0 else RED)
-		left = 312 - _text_width(str(state.ammo))
-		# 弾倉と予備の間の仕切り
-		draw_rect(Rect2(left - 6, 163, 4, 12), DARK)
-		draw_rect(Rect2(left - 5, 164, 2, 10), DIM)
-		left -= 6
-	# 予備の弾の数を、弾倉の左に右寄せで示す。尽きたら赤。
-	var reserve_color: Color = RED if state.reserve == 0 else CREAM
-	_draw_number(state.reserve, Vector2(left - 6, 164), reserve_color)
+		_draw_number(state.ammo, Vector2(magazine_right, AMMO_TOP), YELLOW if state.ammo > 0 else RED)
+	_draw_text("/", Vector2(reserve_left - AMMO_GAP, AMMO_TOP), DIM)
+	# 予備の弾が尽きたら赤。
+	_draw_number(state.reserve, Vector2(AMMO_RIGHT, AMMO_TOP), RED if state.reserve == 0 else CREAM)
 
 
 ## 今の水平の速さを、小数1桁で描く。
@@ -158,7 +162,7 @@ func _text_width(text: String) -> int:
 	return width
 
 
-## 数字と小数点を、right_top を右上の角として右寄せで描く。
+## 数字と小数点と斜線を、right_top を右上の角として右寄せで描く。
 func _draw_text(text: String, right_top: Vector2, color: Color) -> void:
 	var left: Vector2 = right_top - Vector2(_text_width(text), 0)
 	for i: int in text.length():
@@ -168,7 +172,7 @@ func _draw_text(text: String, right_top: Vector2, color: Color) -> void:
 			draw_rect(Rect2(point, Vector2.ONE * DIGIT_SCALE), color)
 			left.x += 2 * DIGIT_SCALE
 			continue
-		var bits: int = DIGITS[text.unicode_at(i) - 48]
+		var bits: int = SLASH if text[i] == "/" else DIGITS[text.unicode_at(i) - 48]
 		for row: int in 5:
 			for column: int in 3:
 				if bits & (1 << (14 - row * 3 - column)):

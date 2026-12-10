@@ -1,9 +1,9 @@
-[gd_resource type="Resource" script_class="FistSettings" load_steps=5 format=3]
+[gd_resource type="Resource" script_class="FistSettings" format=3]
 
 [ext_resource type="Script" path="res://scripts/weapon/fist_settings.gd" id="1"]
-[ext_resource type="Texture2D" path="res://assets/sprites/placeholder_view_fists.png" id="view"]
-[ext_resource type="AudioStream" path="res://assets/sounds/placeholder_punch.wav" id="punch"]
-[ext_resource type="AudioStream" path="res://assets/sounds/placeholder_kick.wav" id="kick"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/fists_view.png" id="view"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/punch.wav" id="punch"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/kick.wav" id="kick"]
 
 [resource]
 script = ExtResource("1")
@@ -19,5 +19,5 @@ kick_range = 1.8
 kick_interval = 0.8
 kick_push = 7.0
 kick_lift = 2.5
-jab_distance = 30.0
+jab_distance = 10.0
 buffer_time = 0.12

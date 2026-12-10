@@ -22,7 +22,6 @@ func _initialize() -> void:
 	_pickups()
 	_skills()
 	_versus_body()
-	_versus_guns()
 	# 音: 長さ, 開始と終了の周波数, ノイズの割合, 減衰の速さ, 音量
 	_sound("shoot", [[0.26, 320.0, 45.0, 0.6, 14.0, 0.9]])
 	_sound("hit", [[0.04, 900.0, 900.0, 0.0, 20.0, 0.6], [0.07, 1350.0, 1350.0, 0.0, 30.0, 0.6]])
@@ -44,62 +43,7 @@ func _initialize() -> void:
 	_sound("pickup_health", [[0.06, 660.0, 660.0, 0.0, 6.0, 0.5], [0.06, 880.0, 880.0, 0.0, 6.0, 0.5], [0.14, 1320.0, 1500.0, 0.0, 10.0, 0.5]])
 	_sound("pickup_ammo", [[0.04, 400.0, 300.0, 0.5, 40.0, 0.6], [0.05, 800.0, 800.0, 0.2, 40.0, 0.5]])
 	_sound("skill_get", [[0.08, 523.0, 523.0, 0.0, 4.0, 0.5], [0.08, 784.0, 784.0, 0.0, 4.0, 0.5], [0.08, 1047.0, 1047.0, 0.0, 4.0, 0.5], [0.5, 1568.0, 1568.0, 0.0, 5.0, 0.5]])
-	# 対戦の銃 (W-1 の仮の音)
-	_sound("shoot_handgun", [[0.2, 420.0, 60.0, 0.65, 16.0, 0.9]])
-	_sound("shoot_smg", [[0.09, 600.0, 120.0, 0.7, 30.0, 0.8]])
-	_sound("shoot_rifle", [[0.16, 300.0, 50.0, 0.75, 18.0, 0.95]])
-	_sound("shoot_shotgun", [[0.36, 220.0, 30.0, 0.9, 9.0, 1.0]])
-	_sound("shoot_sniper", [[0.5, 260.0, 25.0, 0.8, 6.0, 1.0]])
-	_sound("pump", [[0.06, 300.0, 200.0, 0.6, 40.0, 0.6], [0.08, 450.0, 380.0, 0.5, 35.0, 0.6]])
-	_sound("bolt", [[0.05, 700.0, 600.0, 0.4, 50.0, 0.5], [0.05, 500.0, 420.0, 0.4, 50.0, 0.5], [0.07, 900.0, 900.0, 0.3, 45.0, 0.6]])
-	_sound("punch", [[0.12, 700.0, 150.0, 0.85, 20.0, 0.7]])
-	_sound("kick", [[0.18, 500.0, 90.0, 0.85, 14.0, 0.85]])
 	quit()
-
-
-## 対戦の銃 (後ろから見た手元の絵と、床に置かれた横向きの絵) と、素手。W-1 の仮の絵。
-func _versus_guns() -> void:
-	# 手元の絵: 64x60。下の真ん中を両手で握る。
-	var shapes: Dictionary = {
-		"handgun": [[27, 8, 10, 18, MID], [24, 22, 16, 14, SHADE]],
-		"smg": [[26, 4, 12, 22, MID], [28, 0, 8, 6, SHADE], [22, 22, 20, 12, SHADE], [29, 30, 6, 14, MID]],
-		"rifle": [[28, 0, 8, 10, SHADE], [24, 8, 16, 20, MID], [21, 24, 22, 12, SHADE], [32, 28, 8, 16, YELLOW]],
-		"shotgun": [[26, 0, 12, 8, SHADE], [24, 6, 16, 10, YELLOW], [22, 16, 20, 12, MID], [20, 26, 24, 10, YELLOW]],
-		"sniper": [[29, 0, 6, 10, SHADE], [22, 6, 20, 8, DARK], [25, 12, 14, 14, MID], [20, 24, 24, 12, YELLOW]],
-	}
-	for name: String in shapes:
-		var g: Image = Image.create_empty(64, 60, false, Image.FORMAT_RGBA8)
-		for part: Array in shapes[name]:
-			_rect(g, part[0], part[1], part[2], part[3], part[4])
-		_rect(g, 26, 34, 12, 26, SHADE)
-		for side: int in 2:
-			for finger: int in 4:
-				var x: int = 14 + finger if side == 0 else 34 - finger
-				_rect(g, x, 33 + finger * 5, 16, 7, CREAM)
-			_rect(g, 8 if side == 0 else 40, 48, 16, 12, CREAM)
-		g.save_png("res://assets/sprites/placeholder_view_%s.png" % name)
-	# 素手: 左右の拳。
-	var fists: Image = Image.create_empty(64, 60, false, Image.FORMAT_RGBA8)
-	for side: int in 2:
-		var x: int = 4 if side == 0 else 40
-		_rect(fists, x, 30, 20, 18, CREAM)
-		for knuckle: int in 4:
-			fists.fill_rect(Rect2i(x + 2 + knuckle * 4, 32, 3, 3), MID)
-		_rect(fists, x + 4, 46, 12, 14, CREAM)
-	fists.save_png("res://assets/sprites/placeholder_view_fists.png")
-	# 床に置かれた絵: 40x16。横向き。
-	var sides: Dictionary = {
-		"handgun": [[12, 4, 14, 5, MID], [12, 8, 5, 7, SHADE]],
-		"smg": [[6, 4, 24, 6, MID], [14, 9, 4, 7, SHADE], [24, 9, 4, 5, SHADE], [2, 5, 5, 4, SHADE]],
-		"rifle": [[2, 5, 36, 5, MID], [18, 9, 5, 7, SHADE], [26, 9, 4, 5, SHADE], [0, 4, 8, 7, YELLOW]],
-		"shotgun": [[2, 5, 36, 4, SHADE], [20, 8, 12, 4, YELLOW], [0, 5, 8, 7, YELLOW]],
-		"sniper": [[0, 7, 40, 4, MID], [14, 2, 14, 4, DARK], [0, 6, 10, 7, YELLOW], [20, 10, 4, 5, SHADE]],
-	}
-	for name: String in sides:
-		var w: Image = Image.create_empty(40, 16, false, Image.FORMAT_RGBA8)
-		for part: Array in sides[name]:
-			_rect(w, part[0], part[1], part[2], part[3], part[4])
-		w.save_png("res://assets/sprites/placeholder_world_%s.png" % name)
 
 
 func _rect(image: Image, x: int, y: int, w: int, h: int, fill: Color, outline: Color = DARK) -> void:

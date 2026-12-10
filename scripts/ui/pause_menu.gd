@@ -26,6 +26,8 @@ var _keys_page: VBoxContainer
 var _resume_button: Button
 var _settings_button: Button
 var _mouse_value: Label
+## 銃を持つ手 (右、左) を切り替えるボタン
+var _hand_button: Button
 var _message: Label
 
 
@@ -121,6 +123,7 @@ func _refresh() -> void:
 			button.text = UserSettings.describe(UserSettings.event_of(action))
 			button.remove_theme_color_override("font_color")
 	_mouse_value.text = "%d%%" % roundi(UserSettings.mouse_scale * 100.0)
+	_hand_button.text = tr("SETTINGS_HAND_LEFT" if UserSettings.left_handed else "SETTINGS_HAND_RIGHT")
 
 
 func _build_main_page() -> VBoxContainer:
@@ -181,6 +184,17 @@ func _build_keys_page() -> VBoxContainer:
 	faster.pressed.connect(_change_mouse_scale.bind(UserSettings.MOUSE_SCALE_STEP))
 	mouse_row.add_child(faster)
 	grid.add_child(mouse_row)
+
+	# 銃を持つ手。押すたびに右と左が入れ替わる。
+	grid.add_child(_label("SETTINGS_HAND"))
+	_hand_button = Button.new()
+	_hand_button.custom_minimum_size.x = KEY_BUTTON_WIDTH
+	_hand_button.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_hand_button.pressed.connect(func() -> void:
+		UserSettings.set_left_handed(not UserSettings.left_handed)
+		_refresh()
+	)
+	grid.add_child(_hand_button)
 
 	var bottom_row: HBoxContainer = _row()
 	var reset: Button = _button("SETTINGS_RESET")

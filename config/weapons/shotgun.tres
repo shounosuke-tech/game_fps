@@ -1,19 +1,32 @@
-[gd_resource type="Resource" script_class="WeaponSettings" load_steps=6 format=3]
+[gd_resource type="Resource" script_class="WeaponSettings" format=3]
 
 [ext_resource type="Script" path="res://scripts/weapon/weapon_settings.gd" id="1"]
-[ext_resource type="Texture2D" path="res://assets/sprites/placeholder_view_shotgun.png" id="view"]
-[ext_resource type="Texture2D" path="res://assets/sprites/placeholder_world_shotgun.png" id="world"]
-[ext_resource type="AudioStream" path="res://assets/sounds/placeholder_shoot_shotgun.wav" id="shoot"]
-[ext_resource type="AudioStream" path="res://assets/sounds/placeholder_pump.wav" id="cycle"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/shotgun_view.png" id="view"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/shotgun_ads.png" id="ads"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/shotgun_world.png" id="world"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/casing_shell.png" id="casing"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/shoot_shotgun.wav" id="shoot"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/shell_in.wav" id="mag_in"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/pump.wav" id="rack"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/pump.wav" id="cycle"]
 
 [resource]
 script = ExtResource("1")
 name_key = "WEAPON_SHOTGUN"
 view_texture = ExtResource("view")
+view_frames = 5
+ads_texture = ExtResource("ads")
+muzzle_point = Vector2(166, 98)
+ads_muzzle_point = Vector2(160, 93)
+eject_point = Vector2(201, 120)
+casing_texture = ExtResource("casing")
+eject_on_cycle = true
 world_texture = ExtResource("world")
 shoot_sound = ExtResource("shoot")
 cycle_sound = ExtResource("cycle")
 cycle_delay = 0.3
+mag_in_sound = ExtResource("mag_in")
+rack_sound = ExtResource("rack")
 damage = 18
 weak_point_multiplier = 1.5
 shots_per_second = 1.25

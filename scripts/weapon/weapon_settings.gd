@@ -4,8 +4,24 @@ extends Resource
 
 ## 画面に出す名前の翻訳キー
 @export var name_key: String = "WEAPON_GALLERY"
-## 手元に見える銃の絵
+## 手元に見える銃の絵。view_frames が 1 なら絵の中心を銃の位置に置く (1人用の射的銃)。
+## 2以上なら、画面全体 (320x180) の絵を横に並べた物で、順に 構え、撃った瞬間、ポンプやボルト、リロードで弾倉を抜いた所、入れる所
 @export var view_texture: Texture2D
+@export_range(1, 8) var view_frames: int = 1
+## のぞき込んだときの絵 (画面全体)。空なら、手元の絵を持ち上げる
+@export var ads_texture: Texture2D
+## 銃口の画面での位置 (発射炎を出す所)。view_frames が 1 なら絵の中心からの位置
+@export var muzzle_point: Vector2 = Vector2(0, -32)
+## のぞき込んだときの銃口の画面での位置
+@export var ads_muzzle_point: Vector2 = Vector2(160, 97)
+## 排莢口の画面での位置。薬莢はここから右上へ飛ぶ
+@export var eject_point: Vector2 = Vector2(200, 112)
+## 薬莢の絵 (回る4枚を横に並べた物)。空なら薬莢を出さない
+@export var casing_texture: Texture2D
+## 薬莢を、撃った時ではなく、ポンプやボルトを引いた時に出すなら true
+@export var eject_on_cycle: bool = false
+## 撃ち尽くすと遊底が下がったまま止まる銃 (自動拳銃) なら true
+@export var slide_lock: bool = false
 ## 床に置かれたときの絵
 @export var world_texture: Texture2D
 ## 撃った音。空なら銃の場面に置いた音を使う
@@ -14,6 +30,12 @@ extends Resource
 @export var cycle_sound: AudioStream
 ## 撃ってから cycle_sound を鳴らすまでの時間 (秒)
 @export_range(0.0, 2.0, 0.05) var cycle_delay: float = 0.3
+## ポンプやボルトを引いた絵を見せる時間 (秒)
+@export_range(0.0, 2.0, 0.05) var cycle_show_time: float = 0.3
+## リロードの音: 弾倉を抜く、入れる (1発ずつ込める銃は1発ごと)、撃ち尽くした後に遊底やレバーを引く
+@export var mag_out_sound: AudioStream
+@export var mag_in_sound: AudioStream
+@export var rack_sound: AudioStream
 
 @export_group("性能")
 ## 1発の威力
