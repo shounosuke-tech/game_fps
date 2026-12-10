@@ -57,6 +57,7 @@ func _run() -> void:
 	await _test_skills()
 	print("--- 対戦")
 	_test_versus_rules()
+	_test_health_regen()
 	_test_bot_brain()
 	_test_net_parts()
 	await _test_versus_combat()
@@ -1601,6 +1602,31 @@ func _test_versus_rules() -> void:
 	_check("復活地点は、他の人からいちばん遠い所", VersusRules.choose_spawn(spots, [Vector3(1, 0, 0), Vector3(8, 0, 0)], random) == 2, "")
 
 
+## 体力の自然回復。
+func _test_health_regen() -> void:
+	var settings: VersusSettings = load("res://config/versus_settings.tres") as VersusSettings
+	var regen: HealthRegen = HealthRegen.new(settings)
+	var step: float = 1.0 / 60.0
+	var health: int = 100
+	var elapsed: float = 0.0
+	while elapsed < settings.regen_delay - 0.1:
+		health += regen.advance(step, health, 200)
+		elapsed += step
+	_check("体力: ダメージを受けてしばらくは回復しない", health == 100, health)
+	for i: int in 60:
+		health += regen.advance(step, health, 200)
+	_check("しばらくたつと、決めた速さで回復する", absi(health - 100 - roundi(settings.regen_per_second * 0.9)) <= 2, health)
+	regen.reset()
+	var before: int = health
+	for i: int in 60:
+		health += regen.advance(step, health, 200)
+	_check("ダメージを受けると、回復を待ち直す", health == before, health)
+	for i: int in 60 * 30:
+		health += regen.advance(step, health, 200)
+	_check("満タンを超えない", health == 200, health)
+	_check("倒れている間は回復しない", regen.advance(step, 0, 200) == 0, "")
+
+
 func _test_bot_brain() -> void:
 	var settings: BotSettings = load("res://config/bot_settings.tres") as BotSettings
 	var random: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -1863,6 +1889,23 @@ func _test_versus_match() -> void:
 			on_spawn = true
 	_check("決めた時間で、復活地点に生き返る", me.health == main.settings.player_health and on_spawn and me.weapon.state.reserve >= main.settings.spawn_reserve, [me.health, me.global_position, me.weapon.state.reserve])
 	_check("生き返ると、倒れた表示は消える", hud.down_label.text == "", hud.down_label.text)
+
+	# 生き返った直後は撃たれても減らない。自分が撃つと終わる。体力はしばらくすると回復する。
+	_check("生き返った直後は守られ、残り時間が出る", me.is_protected() and hud.protection_label.visible, me.protected_left)
+	me.take_damage(50, bot)
+	_check("守られている間は、撃たれても体力が減らない", me.health == main.settings.player_health, me.health)
+	me.input.shoot_pressed = true
+	await _seconds(0.1)
+	_check("自分が撃つと、守りは終わる", not me.is_protected() and not hud.protection_label.visible, me.protected_left)
+	for other: Player in main.players:
+		if other != me:
+			other.global_position = Vector3(0, -50, 0)
+			other.simulate = false
+	me.take_damage(60, bot)
+	await _seconds(main.settings.regen_delay - 0.5)
+	_check("撃たれてしばらくは、体力が戻らない", me.health == main.settings.player_health - 60, me.health)
+	await _seconds(1.5)
+	_check("しばらく撃たれなければ、体力が戻り始める", me.health > main.settings.player_health - 60, me.health)
 
 	# 時間切れで終わり、順位が出る。
 	main.rules.time_left = 0.1

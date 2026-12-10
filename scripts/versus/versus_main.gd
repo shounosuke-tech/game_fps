@@ -65,6 +65,8 @@ var _respawn_left: Dictionary[Player, float] = {}
 var _lives: Array[int] = []
 ## 枠ごとの体の位置の記録。部屋は弾の巻き戻しに、参加者は他の人をなめらかに映すのに使う
 var _histories: Array[PoseHistory] = []
+## 枠ごとの、体力の自然回復
+var _regens: Array[HealthRegen] = []
 ## 床に落ちた弾。番号で部屋と参加者の物を対応させる
 var _drops: Dictionary[int, ItemPickup] = {}
 var _next_drop_id: int = 0
@@ -109,6 +111,7 @@ func _ready() -> void:
 			_begin_match(list)
 			for player: Player in players:
 				player.respawn(_spawn_transform(player), settings.spawn_reserve)
+				_protect(player)
 		Mode.HOST when transport == Transport.STEAM:
 			_open_session()
 			_create_steam_lobby()
@@ -246,11 +249,16 @@ func _add_player(slot: int, owner: int) -> Player:
 	owners.append(owner)
 	_lives.append(0)
 	_histories.append(PoseHistory.new())
+	var regen: HealthRegen = HealthRegen.new(settings)
+	_regens.append(regen)
 	rules.add_player()
 	_players_node.add_child(player)
 	if mine:
 		local_player = player
 		my_slot = slot
+	# ダメージを受けたら回復を待ち直す。自分が撃つか殴ると、生き返った直後の守りは終わる。
+	player.damaged.connect(regen.reset)
+	player.weapon.fired.connect(func() -> void: player.protected_left = 0.0)
 	if mode != Mode.CLIENT:
 		player.died.connect(_on_player_died.bind(player))
 	if mode == Mode.HOST:
@@ -287,6 +295,7 @@ func _clear_match() -> void:
 	owners.clear()
 	_lives.clear()
 	_histories.clear()
+	_regens.clear()
 	_drops.clear()
 	_reset_guns()
 	_respawn_left.clear()
@@ -316,12 +325,18 @@ func _start_match() -> void:
 	var spawns: Array = []
 	for player: Player in players:
 		player.respawn(_spawn_transform(player), settings.spawn_reserve)
+		_protect(player)
 		spawns.append([player.global_position, player.yaw])
 	session.send(0, "start", [list, spawns])
 
 
 func _advance_match(delta: float) -> void:
 	_update_guns(delta)
+	for slot: int in players.size():
+		var player: Player = players[slot]
+		var amount: int = _regens[slot].advance(delta, player.health, player.max_health)
+		if amount > 0:
+			player.heal(amount)
 	for player: Player in _respawn_left.keys():
 		_respawn_left[player] -= delta
 		if _respawn_left[player] <= 0.0:
@@ -334,9 +349,18 @@ func _advance_match(delta: float) -> void:
 func _respawn(player: Player) -> void:
 	var slot: int = id_of(player)
 	player.respawn(_spawn_transform(player), settings.spawn_reserve)
+	_protect(player)
 	_lives[slot] += 1
 	if mode == Mode.HOST:
 		session.send(0, "respawn", [slot, player.global_position, player.yaw, settings.spawn_reserve, _lives[slot]])
+
+
+## 生き返った直後の守りを付け、体力の回復を待ち直す。
+func _protect(player: Player) -> void:
+	player.protected_left = settings.spawn_protection_time
+	var slot: int = id_of(player)
+	if slot >= 0:
+		_regens[slot].reset()
 
 
 ## 他の人からいちばん遠い復活地点。
@@ -549,6 +573,7 @@ func _update_hud() -> void:
 	var by: String = display_name(killer) if killer and killer != local_player else ""
 	_hud.show_down(by, _respawn_left.get(local_player, 0.0))
 	_hud.show_hint(_swap_hint())
+	_hud.show_protection(local_player.protected_left)
 
 
 ## 2丁持っていて、持っていない銃の上にいるときの案内。
@@ -907,6 +932,7 @@ func _on_message(from: int, kind: String, data: Variant) -> void:
 			var slot: int = int(data[0])
 			if slot != my_slot and slot >= 0 and slot < players.size():
 				_show_remote_fire(slot, int(data[1]))
+				players[slot].protected_left = 0.0
 		"push":
 			if local_player:
 				local_player.push(data)
@@ -949,6 +975,7 @@ func _client_start(data: Array) -> void:
 	for slot: int in players.size():
 		var spawn: Array = data[1][slot]
 		players[slot].respawn(Transform3D(Basis(Vector3.UP, spawn[1]), spawn[0]), settings.spawn_reserve)
+		_protect(players[slot])
 
 
 func _client_snapshot(data: Array) -> void:
@@ -978,6 +1005,7 @@ func _client_respawn(data: Array) -> void:
 	var slot: int = data[0]
 	var player: Player = players[slot]
 	player.respawn(Transform3D(Basis(Vector3.UP, data[2]), data[1]), data[3])
+	_protect(player)
 	_lives[slot] = data[4]
 	_respawn_left.erase(player)
 	_histories[slot].clear()

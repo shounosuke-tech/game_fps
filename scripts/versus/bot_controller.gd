@@ -183,7 +183,8 @@ func _find_target() -> Player:
 	var best_distance: float = INF
 	for node: Node in get_tree().get_nodes_in_group("versus_players"):
 		var other: Player = node as Player
-		if other == _player or other.health <= 0 or other.get_world_3d() != _player.get_world_3d():
+		# 生き返った直後で守られている相手は狙わない (撃っても効かない)。
+		if other == _player or other.health <= 0 or other.is_protected() or other.get_world_3d() != _player.get_world_3d():
 			continue
 		if not _can_see(other, other == target):
 			continue

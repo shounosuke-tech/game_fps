@@ -6,6 +6,8 @@ const FRAME_STAND: int = 0
 const FRAME_DOWN: int = 1
 const HURT_TIME: float = 0.12
 const HURT_COLOR: Color = Color("e8433f")
+## 生き返った直後の守りの間、点滅する間隔 (秒)
+const BLINK_TIME: float = 0.1
 
 var _player: Player
 var _hurt_left: float = 0.0
@@ -21,7 +23,9 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _stand_height <= 0.0:
 		_stand_height = _player.body_height()
-	visible = not _player.local
+	# 生き返った直後で守られている間は、点滅して他の人に知らせる。
+	var blink_off: bool = _player.is_protected() and int(Time.get_ticks_msec() / (BLINK_TIME * 1000.0)) % 2 == 1
+	visible = not _player.local and not blink_off
 	_hurt_left = maxf(_hurt_left - delta, 0.0)
 	modulate = HURT_COLOR if _hurt_left > 0.0 else Color.WHITE
 	frame = FRAME_DOWN if _player.health <= 0 else FRAME_STAND

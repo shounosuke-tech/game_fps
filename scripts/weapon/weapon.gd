@@ -349,7 +349,8 @@ func _feedback(damaged: bool, downed: bool, weak: bool) -> void:
 ## 1粒の弾が当たった。威力を与え、当たった跡を出す。[damaged, downed, weak] を返す。
 func _land(hit: Dictionary, from: Vector3) -> Array[bool]:
 	var collider: Object = hit["collider"]
-	var damaged: bool = collider.has_method("take_damage")
+	# 生き返った直後で守られている相手は、壁と同じ扱いにする (当たった印を出さない)。
+	var damaged: bool = collider.has_method("take_damage") and not _is_protected(collider)
 	var downed: bool = false
 	var hitbox: Hitbox = collider as Hitbox
 	var weak: bool = hitbox != null and hitbox.is_weak_point
@@ -405,16 +406,28 @@ func _swing(melee: Melee) -> void:
 	if hit.is_empty():
 		return
 	var collider: Object = hit["collider"]
-	if not collider.has_method("take_damage"):
+	if not collider.has_method("take_damage") or _is_protected(collider):
 		_feedback(false, false, false)
 		return
 	var downed: bool = collider.call("take_damage", fist_settings.kick_damage if kick else fist_settings.punch_damage, _player)
 	if downed:
 		_player.heal(Skill.kill_heal(_player.skill, _player.skill_settings))
-	var target: Player = (collider as Node).owner as Player if collider is Hitbox else collider as Player
+	var target: Player = _player_of(collider)
 	if kick and target and not downed:
 		var push: Vector3 = Vector3(aim.x, 0.0, aim.z).normalized() * fist_settings.kick_push
 		push.y = fist_settings.kick_lift
 		target.push(push)
 		pushed.emit(target, push)
 	_feedback(true, downed, false)
+
+
+## 当たった物が人の体 (当たり判定を含む) なら、その人。
+func _player_of(collider: Object) -> Player:
+	if collider is Hitbox:
+		return (collider as Node).owner as Player
+	return collider as Player
+
+
+func _is_protected(collider: Object) -> bool:
+	var target: Player = _player_of(collider)
+	return target != null and target.is_protected()

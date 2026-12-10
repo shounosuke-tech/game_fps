@@ -18,3 +18,6 @@ player_health = 200
 weapons = Array[Resource]([ExtResource("handgun"), ExtResource("smg"), ExtResource("rifle"), ExtResource("shotgun"), ExtResource("sniper")])
 gun_respawn_time = 20.0
 dropped_gun_time = 30.0
+spawn_protection_time = 2.0
+regen_delay = 5.0
+regen_per_second = 40.0

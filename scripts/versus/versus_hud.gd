@@ -12,6 +12,7 @@ signal invite_requested
 
 const CREAM: Color = Color("f4f0e0")
 const YELLOW: Color = Color("f2c14e")
+const TEAL: Color = Color("4fb8a8")
 const DARK: Color = Color("0a0a12")
 const NOTICE_TIME: float = 2.5
 
@@ -23,6 +24,8 @@ var down_label: Label
 var notice_label: Label
 ## 落ちている銃の前で、持ち替えられることを知らせる
 var hint_label: Label
+## 生き返った直後の守りの残り時間
+var protection_label: Label
 var result_panel: Control
 ## 通信の待合室と、つながらないときの知らせ
 var lobby_panel: Control
@@ -47,6 +50,8 @@ func _ready() -> void:
 	notice_label = _label(root, Rect2(0, 112, 320, 14), HORIZONTAL_ALIGNMENT_CENTER)
 	notice_label.add_theme_color_override("font_color", YELLOW)
 	hint_label = _label(root, Rect2(0, 128, 320, 14), HORIZONTAL_ALIGNMENT_CENTER)
+	protection_label = _label(root, Rect2(0, 18, 320, 14), HORIZONTAL_ALIGNMENT_CENTER)
+	protection_label.add_theme_color_override("font_color", TEAL)
 	result_panel = _build_result(root)
 	result_panel.hide()
 	lobby_panel = _build_lobby(root)
@@ -71,6 +76,12 @@ func show_down(by_name: String, seconds: float) -> void:
 		return
 	var head: String = tr("VERSUS_DOWN") if by_name.is_empty() else tr("VERSUS_KILLED_BY").format({"name": by_name})
 	down_label.text = head + "\n" + tr("VERSUS_RESPAWN").format({"sec": ceili(seconds)})
+
+
+## 生き返った直後の守りの残り時間。0 なら消す。
+func show_protection(seconds: float) -> void:
+	protection_label.visible = seconds > 0.0
+	protection_label.text = tr("VERSUS_PROTECTED").format({"s": "%.1f" % seconds})
 
 
 ## 持ち替えの案内。空なら消す。

@@ -22,3 +22,11 @@ extends Resource
 @export_range(1.0, 120.0, 1.0) var gun_respawn_time: float = 20.0
 ## 人が置いていった銃が消えるまでの時間 (秒)
 @export_range(1.0, 120.0, 1.0) var dropped_gun_time: float = 30.0
+
+@export_group("体力")
+## 生き返ってから、撃たれても体力が減らない時間 (秒)。自分が撃つか殴ると、そこで終わる
+@export_range(0.0, 10.0, 0.1) var spawn_protection_time: float = 2.0
+## 最後にダメージを受けてから、体力が回復し始めるまでの時間 (秒)
+@export_range(0.0, 30.0, 0.5) var regen_delay: float = 5.0
+## 回復の速さ (1秒あたりの体力)
+@export_range(0.0, 500.0, 1.0) var regen_per_second: float = 40.0

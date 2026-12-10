@@ -50,6 +50,8 @@ var input: PlayerInput = PlayerInput.new()
 var last_attacker: Node = null
 ## 体力の上限。0 なら設定 (settings.max_health) のまま。対戦では、場に出す前に対戦用の値を入れる。
 var max_health: int = 0
+## 撃たれても体力が減らない残り時間 (秒)。対戦で、生き返った直後に使う
+var protected_left: float = 0.0
 
 var yaw: float = 0.0
 var pitch: float = 0.0
@@ -173,6 +175,7 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	protected_left = maxf(protected_left - delta, 0.0)
 	if not simulate:
 		return
 	if local and device_input:
@@ -288,7 +291,7 @@ func add_recoil(degrees: float, recovery_time: float) -> void:
 
 ## ダメージを受ける。source は攻撃した相手 (分からなければ null)。この一撃で倒れたら true を返す。
 func take_damage(amount: int, source: Node = null) -> bool:
-	if health <= 0:
+	if health <= 0 or is_protected():
 		return false
 	health = maxi(health - amount, 0)
 	if source != null:
@@ -363,6 +366,7 @@ func hitbox(weak: bool) -> Hitbox:
 ## 指定した位置と向きで生き返る。体力、姿勢、銃を初期の状態に戻す。対戦モードで使う。
 func respawn(at: Transform3D, reserve: int) -> void:
 	health = max_health
+	protected_left = 0.0
 	last_attacker = null
 	global_position = at.origin
 	yaw = at.basis.get_euler().y
@@ -403,9 +407,14 @@ func own_rids() -> Array[RID]:
 	return rids
 
 
+## 生き返った直後で、撃たれても体力が減らないなら true。
+func is_protected() -> bool:
+	return protected_left > 0.0
+
+
 ## 蹴られて押し飛ばされる。push は足す速さ (m/s)。
 func push(amount: Vector3) -> void:
-	if health <= 0:
+	if health <= 0 or is_protected():
 		return
 	velocity += amount
 	_mantle_left = 0.0
