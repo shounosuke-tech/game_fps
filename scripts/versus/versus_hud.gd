@@ -21,6 +21,8 @@ var score_label: Label
 var down_label: Label
 ## 自分が倒したときの知らせ
 var notice_label: Label
+## 落ちている銃の前で、持ち替えられることを知らせる
+var hint_label: Label
 var result_panel: Control
 ## 通信の待合室と、つながらないときの知らせ
 var lobby_panel: Control
@@ -44,6 +46,7 @@ func _ready() -> void:
 	down_label = _label(root, Rect2(0, 56, 320, 30), HORIZONTAL_ALIGNMENT_CENTER)
 	notice_label = _label(root, Rect2(0, 112, 320, 14), HORIZONTAL_ALIGNMENT_CENTER)
 	notice_label.add_theme_color_override("font_color", YELLOW)
+	hint_label = _label(root, Rect2(0, 128, 320, 14), HORIZONTAL_ALIGNMENT_CENTER)
 	result_panel = _build_result(root)
 	result_panel.hide()
 	lobby_panel = _build_lobby(root)
@@ -68,6 +71,11 @@ func show_down(by_name: String, seconds: float) -> void:
 		return
 	var head: String = tr("VERSUS_DOWN") if by_name.is_empty() else tr("VERSUS_KILLED_BY").format({"name": by_name})
 	down_label.text = head + "\n" + tr("VERSUS_RESPAWN").format({"sec": ceili(seconds)})
+
+
+## 持ち替えの案内。空なら消す。
+func show_hint(text: String) -> void:
+	hint_label.text = text
 
 
 func show_notice(text: String) -> void:

@@ -1,7 +1,8 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://scripts/weapon/weapon.gd" id="1"]
 [ext_resource type="Resource" path="res://config/gun_settings.tres" id="2"]
+[ext_resource type="Resource" path="res://config/fist_settings.tres" id="fists"]
 [ext_resource type="Texture2D" path="res://assets/sprites/placeholder_gun.png" id="3"]
 [ext_resource type="Texture2D" path="res://assets/sprites/placeholder_flash.png" id="4"]
 [ext_resource type="AudioStream" path="res://assets/sounds/placeholder_shoot.wav" id="s_shoot"]
@@ -15,7 +16,8 @@
 
 [node name="Weapon" type="Node3D"]
 script = ExtResource("1")
-settings = ExtResource("2")
+start_settings = ExtResource("2")
+fist_settings = ExtResource("fists")
 
 [node name="MuzzleLight" type="OmniLight3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, -0.8)
@@ -42,6 +44,14 @@ texture = ExtResource("3")
 stream = ExtResource("s_shoot")
 volume_db = 0.0
 max_polyphony = 3
+
+[node name="CycleSound" type="AudioStreamPlayer" parent="."]
+volume_db = -4.0
+max_polyphony = 2
+
+[node name="MeleeSound" type="AudioStreamPlayer" parent="."]
+volume_db = -2.0
+max_polyphony = 2
 
 [node name="HitSound" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("s_hit")

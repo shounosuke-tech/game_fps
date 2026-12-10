@@ -1,6 +1,19 @@
 class_name WeaponSettings
 extends Resource
-## 銃の性能と手応えを決める数値。config/gun_settings.tres をエディタで開いて調整する。
+## 銃の性能と手応えを決める数値。1人用の射的銃は config/gun_settings.tres、対戦の銃は config/weapons/*.tres。
+
+## 画面に出す名前の翻訳キー
+@export var name_key: String = "WEAPON_GALLERY"
+## 手元に見える銃の絵
+@export var view_texture: Texture2D
+## 床に置かれたときの絵
+@export var world_texture: Texture2D
+## 撃った音。空なら銃の場面に置いた音を使う
+@export var shoot_sound: AudioStream
+## 撃った後のポンプやボルトの音。空なら鳴らさない
+@export var cycle_sound: AudioStream
+## 撃ってから cycle_sound を鳴らすまでの時間 (秒)
+@export_range(0.0, 2.0, 0.05) var cycle_delay: float = 0.3
 
 @export_group("性能")
 ## 1発の威力
@@ -21,6 +34,34 @@ extends Resource
 @export_range(5.0, 200.0, 1.0) var max_range: float = 100.0
 ## 早めに押したクリックを覚えておく時間 (秒)
 @export_range(0.0, 0.5, 0.01) var fire_buffer_time: float = 0.12
+## 押している間、撃ち続けるなら true (連射)
+@export var automatic: bool = false
+## 1回撃つと飛ぶ粒の数 (散弾)
+@export_range(1, 20) var pellets: int = 1
+## 持ち替えて撃てるようになるまでの時間 (秒)
+@export_range(0.0, 2.0, 0.05) var draw_time: float = 0.35
+## 倒れた人が落とした弾の箱を拾ったとき、増える予備の弾
+@export_range(0, 999) var pickup_ammo: int = 8
+
+@export_group("ばらつき")
+## のぞき込まずに撃ったとき、弾が散る範囲 (度、中心からの角度)
+@export_range(0.0, 20.0, 0.1) var hip_spread: float = 0.0
+## のぞき込んで撃ったとき、弾が散る範囲 (度)
+@export_range(0.0, 20.0, 0.1) var ads_spread: float = 0.0
+
+@export_group("距離による威力の低下")
+## この距離 (m) から威力が落ち始める。0 なら落ちない
+@export_range(0.0, 200.0, 0.5) var falloff_start: float = 0.0
+## この距離 (m) で、威力が falloff_min_multiplier 倍になる
+@export_range(0.0, 200.0, 0.5) var falloff_end: float = 0.0
+## いちばん遠いときの威力の倍率
+@export_range(0.0, 1.0, 0.05) var falloff_min_multiplier: float = 1.0
+
+@export_group("リロード")
+## 1発ずつ込めるなら true (ショットガン)。reload_time は1発分の時間になり、途中で撃てる
+@export var reload_one_by_one: bool = false
+## 弾倉が空のとき、リロードに足す時間 (秒)
+@export_range(0.0, 2.0, 0.05) var empty_reload_extra: float = 0.0
 
 @export_group("手応え")
 ## 撃ったときに視点が跳ね上がる角度 (度)
@@ -39,3 +80,7 @@ extends Resource
 @export_range(0.0, 1.0, 0.05) var ads_recoil_multiplier: float = 0.5
 ## のぞき込んだとき、手元の銃を持ち上げる量 (ドット)
 @export_range(0.0, 100.0, 1.0) var ads_gun_raise: float = 20.0
+## のぞき込んでいる間の移動の速さの倍率 (プレイヤーののぞき込み中の速さに掛ける)
+@export_range(0.1, 1.0, 0.05) var ads_move_multiplier: float = 1.0
+## のぞき込むとスコープの丸い枠を出すなら true
+@export var scope: bool = false

@@ -14,3 +14,11 @@ extends Resource
 @export_range(1, 1000) var player_health: int = 200
 ## 生き返ったときの予備の弾の数
 @export_range(0, 999) var spawn_reserve: int = 16
+
+@export_group("銃")
+## 対戦で使う銃。並びの番号で、部屋と参加者がどの銃かを伝え合う。最初の銃を、全員が最初から持つ
+@export var weapons: Array[WeaponSettings] = []
+## マップに置かれた銃が、拾われてからまた現れるまでの時間 (秒)
+@export_range(1.0, 120.0, 1.0) var gun_respawn_time: float = 20.0
+## 人が置いていった銃が消えるまでの時間 (秒)
+@export_range(1.0, 120.0, 1.0) var dropped_gun_time: float = 30.0

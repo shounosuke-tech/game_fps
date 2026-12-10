@@ -43,6 +43,9 @@ func _run() -> void:
 	Engine.physics_ticks_per_second = 60
 	print("--- 射撃")
 	_test_weapon_state()
+	_test_loadout()
+	_test_ballistics()
+	_test_weapon_state_versus()
 	await _test_shooting()
 	await _test_ads()
 	print("--- 敵")
@@ -57,6 +60,7 @@ func _run() -> void:
 	_test_bot_brain()
 	_test_net_parts()
 	await _test_versus_combat()
+	await _test_weapons_in_hand()
 	# 音の再生中に終了するとエラーになるため、片付けて音声処理を待つ。
 	_player.queue_free()
 	for child: Node in root.get_children():
@@ -622,6 +626,101 @@ func _test_weapon_state() -> void:
 	var added: int = state.add_reserve(gun.max_reserve + 10)
 	_check("予備は上限までしか増えない", added == gun.max_reserve and state.reserve == gun.max_reserve, state.reserve)
 	_check("上限なら増えない", state.add_reserve(5) == 0, state.reserve)
+
+
+## 対戦の銃の、持ち替え、拾う、入れ替えの決まり。
+func _test_loadout() -> void:
+	var handgun: WeaponSettings = load("res://config/weapons/handgun.tres") as WeaponSettings
+	var smg: WeaponSettings = load("res://config/weapons/smg.tres") as WeaponSettings
+	var rifle: WeaponSettings = load("res://config/weapons/rifle.tres") as WeaponSettings
+	var loadout: Loadout = Loadout.new()
+	loadout.reset(handgun, 28)
+	_check("銃: 最初はハンドガンだけを手に持つ", loadout.current_settings() == handgun and loadout.slots[1] == null and loadout.current_state().reserve == 28, loadout.slots)
+	_check("空の枠には持ち替えられない", not loadout.select(1) and loadout.current == 0, loadout.current)
+	_check("空いた枠に拾う", loadout.take(smg, smg.start_reserve) == Loadout.TakeResult.ADDED and loadout.slots[1] == smg and loadout.states[1].ammo == smg.magazine_size, loadout.slots)
+	_check("持っている銃に触れると弾が増える", loadout.take(smg, smg.start_reserve) == Loadout.TakeResult.AMMO and loadout.states[1].reserve == smg.start_reserve + smg.pickup_ammo, loadout.states[1].reserve)
+	loadout.states[1].reserve = smg.max_reserve
+	_check("弾が上限なら拾わない", loadout.take(smg, smg.start_reserve) == Loadout.TakeResult.NONE, loadout.states[1].reserve)
+	_check("2丁持っていれば、入れ替えが要る", loadout.take(rifle, rifle.start_reserve) == Loadout.TakeResult.NEEDS_SWAP and loadout.has(rifle) < 0, loadout.slots)
+	_check("しまえる", loadout.select(Loadout.HOLSTERED) and loadout.is_holstered() and loadout.current_settings() == null and loadout.hand_settings() == handgun, loadout.current)
+	var dropped: WeaponSettings = loadout.swap(rifle, 5, 3)
+	_check("しまっていても、最後に持っていた銃と入れ替えて手に持つ", dropped == handgun and loadout.slots[0] == rifle and loadout.current == 0 and loadout.states[0].ammo == 3 and loadout.states[0].reserve == 5, [dropped, loadout.current])
+	_check("持っている銃とは入れ替えない", loadout.swap(smg, 0) == null, loadout.slots)
+	loadout.select(1)
+	_check("持ち替えると、最後に持っていた銃が変わる", loadout.hand == 1 and loadout.current_settings() == smg, loadout.hand)
+	loadout.reset(handgun, 28)
+	_check("生き返ると、拾った銃はなくなる", loadout.slots == [handgun, null] and loadout.current == 0, loadout.slots)
+
+
+## 弾の散り方と、距離による威力の低下。
+func _test_ballistics() -> void:
+	var smg: WeaponSettings = load("res://config/weapons/smg.tres") as WeaponSettings
+	var middle: float = (smg.falloff_start + smg.falloff_end) / 2.0
+	_check("近くでは威力が落ちない", Ballistics.falloff(smg, smg.falloff_start) == 1.0, Ballistics.falloff(smg, smg.falloff_start))
+	_check("遠いほど威力が落ちる", is_equal_approx(Ballistics.falloff(smg, middle), (1.0 + smg.falloff_min_multiplier) / 2.0) and Ballistics.falloff(smg, 999.0) == smg.falloff_min_multiplier, Ballistics.falloff(smg, middle))
+	var handgun: WeaponSettings = load("res://config/weapons/handgun.tres") as WeaponSettings
+	_check("ハンドガンは遠くても威力が落ちない", Ballistics.falloff(handgun, 90.0) == 1.0, Ballistics.falloff(handgun, 90.0))
+	var aim: Vector3 = Vector3(0.3, -0.2, -1.0).normalized()
+	_check("ばらつきが 0 なら、狙った向きへ飛ぶ", Ballistics.spread_direction(aim, 0.0, 5) == aim, "")
+	var widest: float = 0.0
+	var different: bool = false
+	for shot: int in 200:
+		var direction: Vector3 = Ballistics.spread_direction(aim, 6.0, Ballistics.seed_for(shot, 0))
+		widest = maxf(widest, rad_to_deg(aim.angle_to(direction)))
+		different = different or not direction.is_equal_approx(Ballistics.spread_direction(aim, 6.0, Ballistics.seed_for(shot, 1)))
+	_check("弾は決めた角度の中に散る", widest <= 6.01 and widest > 4.0, widest)
+	_check("粒ごとに違う向きへ散る", different, "")
+	var a: Vector3 = Ballistics.spread_direction(aim, 6.0, Ballistics.seed_for(9, 2))
+	_check("同じ発と粒なら、同じ向きになる (部屋と参加者で同じ)", a == Ballistics.spread_direction(aim, 6.0, Ballistics.seed_for(9, 2)), a)
+
+
+## 対戦の銃の、弾の状態の決まり (連射、1発ずつ込める、空のときの追加の時間、持ち替えの待ち)。
+func _test_weapon_state_versus() -> void:
+	var step: float = 1.0 / 60.0
+	var smg: WeaponSettings = load("res://config/weapons/smg.tres") as WeaponSettings
+	var state: WeaponState = WeaponState.new(smg)
+	var fired: int = 0
+	for i: int in 60:
+		fired += 1 if state.advance(step, true) == WeaponState.FireResult.FIRED else 0
+	_check("連射の銃は、押している間撃ち続ける", absi(fired - roundi(smg.shots_per_second)) <= 1, fired)
+	fired = 0
+	for i: int in 30:
+		fired += 1 if state.advance(step, false) == WeaponState.FireResult.FIRED else 0
+	_check("離すとすぐ止まる", fired == 0, fired)
+	state.ammo = 0
+	var empty: int = 0
+	for i: int in 30:
+		empty += 1 if state.advance(step, true) == WeaponState.FireResult.EMPTY else 0
+	_check("押し続けても、空撃ちの音は繰り返さない", empty == 0, empty)
+
+	var shotgun: WeaponSettings = load("res://config/weapons/shotgun.tres") as WeaponSettings
+	state = WeaponState.new(shotgun)
+	state.ammo = 3
+	state.start_reload()
+	var elapsed: float = 0.0
+	while state.ammo < 5 and elapsed < 5.0:
+		state.advance(step)
+		elapsed += step
+	_check("ショットガンは1発ずつ込める", absf(elapsed - shotgun.reload_time * 2.0) < 0.05 and state.is_reloading(), elapsed)
+	state.request_fire()
+	var result: WeaponState.FireResult = WeaponState.FireResult.NONE
+	for i: int in 3:
+		result = state.advance(step) if result == WeaponState.FireResult.NONE else result
+	_check("込めている途中でも撃てる", result == WeaponState.FireResult.FIRED and state.ammo == 4 and not state.is_reloading(), [result, state.ammo])
+
+	var handgun: WeaponSettings = load("res://config/weapons/handgun.tres") as WeaponSettings
+	state = WeaponState.new(handgun)
+	state.ammo = 0
+	state.start_reload()
+	_check("撃ち尽くすと、リロードが長い", is_equal_approx(state.reload_left, handgun.reload_time + handgun.empty_reload_extra), state.reload_left)
+	state = WeaponState.new(handgun)
+	state.delay(0.3)
+	elapsed = 0.0
+	state.request_fire()
+	while state.advance(step) != WeaponState.FireResult.FIRED and elapsed < 1.0:
+		elapsed += step
+		state.request_fire()
+	_check("持ち替えた直後は、少し待ってから撃てる", absf(elapsed - 0.3) < 0.03, elapsed)
 
 
 func _click() -> void:
@@ -1579,6 +1678,108 @@ func _test_versus_combat() -> void:
 	await _seconds(0.2)
 
 
+## pitch を、目から point へ向ける。
+func _aim_at(player: Player, point: Vector3) -> void:
+	var aim: Vector3 = player.eye_position().direction_to(point)
+	player.pitch = asin(aim.y)
+
+
+## 対戦の銃を手に持って使う (拾う、持ち替える、連射、散弾、しまう、殴る、蹴る)。
+func _test_weapons_in_hand() -> void:
+	await _place(Vector3(4, 0.05, 8))
+	var me: Player = _spawn_versus(Vector3(0, 0.05, 6), false)
+	var target: Player = _spawn_versus(Vector3(0, 0.05, 2), false)
+	await _seconds(0.3)
+	var weapon: Weapon = me.weapon
+	var handgun: WeaponSettings = weapon.settings
+	var rifle: WeaponSettings = load("res://config/weapons/rifle.tres") as WeaponSettings
+	_check("対戦の銃: 最初はハンドガンを持つ", handgun.name_key == "WEAPON_HANDGUN" and weapon.loadout.slots[1] == null, handgun.name_key)
+	_check("拾った銃に持ち替える", weapon.take(rifle, rifle.start_reserve) == Loadout.TakeResult.ADDED and weapon.settings == rifle and weapon.loadout.current == 1, weapon.loadout.current)
+	_aim_at(me, target.body_center())
+	me.input.shoot_pressed = true
+	me.input.shoot_held = true
+	await physics_frame
+	await physics_frame
+	_check("持ち替えた直後は撃てない", weapon.state.ammo == rifle.magazine_size, weapon.state.ammo)
+	await _seconds(rifle.draw_time)
+	var before: int = weapon.state.ammo
+	await _seconds(0.5)
+	var shots: int = before - weapon.state.ammo
+	_check("連射の銃は、押している間撃ち続ける", absi(shots - 5) <= 1 and target.health < 100, [shots, target.health])
+	me.input.shoot_held = false
+	await physics_frame
+	before = weapon.state.ammo
+	await _seconds(0.3)
+	_check("離すと止まる", weapon.state.ammo == before, weapon.state.ammo)
+
+	me.input.select = 0
+	await _seconds(0.1)
+	_check("1 で1つ目の銃に持ち替える", weapon.settings == handgun and weapon.loadout.current == 0, weapon.loadout.current)
+	me.input.select = 1
+	await physics_frame
+	weapon.state.start_reload()
+	me.input.select = 0
+	await physics_frame
+	_check("持ち替えると、リロードはやめる", not weapon.loadout.states[1].is_reloading(), weapon.loadout.states[1].reload_left)
+
+	# 散弾: 1回撃つと粒がいくつも当たる。当たった知らせは1回にまとめる。
+	var shotgun: WeaponSettings = load("res://config/weapons/shotgun.tres") as WeaponSettings
+	_check("2丁持っていれば、拾うには入れ替えが要る", weapon.take(shotgun, 12) == Loadout.TakeResult.NEEDS_SWAP, weapon.loadout.slots)
+	_check("入れ替えると、手に持っていた銃を置く", weapon.swap(shotgun, 12) == handgun and weapon.settings == shotgun, weapon.loadout.slots)
+	target.respawn(Transform3D(Basis.IDENTITY, Vector3(0, 0.05, 3)), 16)
+	await _seconds(shotgun.draw_time + 0.1)
+	_aim_at(me, target.body_center())
+	var landed: Array[int] = [0]
+	weapon.shot_landed.connect(func(_damaged: bool, _downed: bool, _weak: bool) -> void: landed[0] += 1)
+	me.input.shoot_pressed = true
+	await _seconds(0.1)
+	_check("散弾は、近ければ何粒も当たる", 100 - target.health >= shotgun.damage * 3 and landed[0] == 1, [target.health, landed[0]])
+
+	# しまって殴る。
+	me.input.select = Loadout.HOLSTERED
+	await physics_frame
+	me.input.aim = true
+	await physics_frame
+	_check("3 で銃をしまい、のぞき込めない", weapon.holstered and not me.is_aiming, weapon.holstered)
+	me.input.aim = false
+	var fists: FistSettings = weapon.fist_settings
+	target.respawn(Transform3D(Basis.IDENTITY, Vector3(0, 0.05, 5)), 16)
+	await _seconds(fists.draw_time + 0.1)
+	_aim_at(me, target.body_center())
+	var ammo: int = weapon.state.ammo
+	me.input.shoot_pressed = true
+	await _seconds(0.05)
+	_check("しまった状態で撃つと殴る", target.health == 100 - fists.punch_damage and weapon.state.ammo == ammo and target.last_attacker == me, target.health)
+	me.input.shoot_pressed = true
+	await _seconds(0.05)
+	_check("続けて殴るには少し待つ", target.health == 100 - fists.punch_damage, target.health)
+	await _seconds(fists.punch_interval)
+	var far: Player = target
+	far.respawn(Transform3D(Basis.IDENTITY, Vector3(0, 0.05, 3)), 16)
+	await physics_frame
+	_aim_at(me, far.body_center())
+	me.input.shoot_pressed = true
+	await _seconds(0.05)
+	_check("殴る手は遠くに届かない", far.health == 100, far.health)
+
+	# 空中ではキック。相手を押し飛ばす。
+	target.respawn(Transform3D(Basis.IDENTITY, Vector3(0, 0.05, 5)), 16)
+	await _seconds(fists.punch_interval)
+	me.input.jump_pressed = true
+	me.input.jump_held = true
+	await _seconds(0.12)
+	_aim_at(me, target.body_center())
+	me.input.shoot_pressed = true
+	await physics_frame
+	await physics_frame
+	var pushed: float = -target.velocity.z
+	_check("空中で撃つとキックになり、相手を押し飛ばす", not me.is_on_floor() and target.health == 100 - fists.kick_damage and pushed > fists.kick_push * 0.5, [target.health, pushed])
+	me.input.jump_held = false
+	me.queue_free()
+	target.queue_free()
+	await _seconds(0.3)
+
+
 func _versus_main() -> VersusMain:
 	return current_scene as VersusMain
 
@@ -1603,6 +1804,36 @@ func _test_versus_match() -> void:
 			if a != b:
 				spread = minf(spread, a.global_position.distance_to(b.global_position))
 	_check("最初は全員が別々の場所にいる", spread > 2.0, spread)
+
+	# 床の銃: 触れると拾って持ち替え、しばらくするとまた現れる。2丁持っていれば、調べるで入れ替える。
+	var me_first: Player = main.local_player
+	var hud_first: VersusHud = current_scene.get_node("Hud") as VersusHud
+	var smg_pickup: GunPickup = current_scene.find_child("SmgNorth", true, false) as GunPickup
+	var away: Vector3 = me_first.global_position
+	me_first.global_position = smg_pickup.global_position + Vector3(0, 0.05, 0)
+	await _seconds(0.2)
+	_check("対戦: 床の銃に触れると拾って持ち替える", me_first.weapon.settings == smg_pickup.gun and not smg_pickup.is_available() and me_first.weapon.loadout.slots[0].name_key == "WEAPON_HANDGUN", me_first.weapon.loadout.slots)
+	me_first.global_position = away
+	smg_pickup.time_left = 0.05
+	await _seconds(0.2)
+	_check("拾われた銃は、時間がたつとまた現れる", smg_pickup.is_available(), smg_pickup.time_left)
+	var rifle_pickup: GunPickup = current_scene.find_child("RifleWest", true, false) as GunPickup
+	me_first.global_position = rifle_pickup.global_position + Vector3(0, 0.05, 0)
+	await _seconds(0.3)
+	_check("2丁持っていれば、触れただけでは拾わず、案内が出る", rifle_pickup.is_available() and me_first.weapon.loadout.has(rifle_pickup.gun) < 0 and hud_first.hint_label.text.contains(tr("WEAPON_RIFLE")), hud_first.hint_label.text)
+	var dropped_before: int = main._guns.size()
+	me_first.input.interact_pressed = true
+	await _seconds(0.2)
+	var dropped_gun: GunPickup = null
+	for gun: GunPickup in main._guns.values():
+		if gun.dropped:
+			dropped_gun = gun
+	_check("調べるで、手に持っている銃と入れ替え、置いた銃が床に出る", me_first.weapon.settings == rifle_pickup.gun and me_first.weapon.loadout.has(smg_pickup.gun) < 0 and dropped_gun != null and dropped_gun.gun == smg_pickup.gun and main._guns.size() == dropped_before + 1 and hud_first.hint_label.text.contains(tr("WEAPON_SMG")), [me_first.weapon.loadout.slots, main._guns.size()])
+	dropped_gun.time_left = 0.05
+	await _seconds(0.2)
+	_check("置いた銃は、時間がたつと消える", not main._guns.values().has(dropped_gun), main._guns.size())
+	me_first.global_position = away
+	await _seconds(0.1)
 	var downs: Array[int] = [0]
 	for player: Player in main.players:
 		player.died.connect(func() -> void: downs[0] += 1)
@@ -1668,6 +1899,13 @@ func _test_net_parts() -> void:
 	var copy: PlayerInput = PlayerInput.new()
 	NetInput.apply(packet, copy)
 	_check("入力を詰めて戻すと、同じ入力になる", NetInput.is_valid(packet) and NetInput.seq_of(packet) == 7 and copy.jump_pressed and copy.aim and copy.shoot_pressed and not copy.sprint and copy.lean == -1.0 and copy.move.is_equal_approx(input.move.limit_length(1.0)) and NetInput.yaw_of(packet) == 1.5 and NetInput.view_time_of(packet) == 3.25, packet)
+	for select: int in [PlayerInput.SELECT_NONE, Loadout.HOLSTERED, 0, 1]:
+		input.select = select
+		input.shoot_held = select == 1
+		input.interact_pressed = select == 0
+		NetInput.apply(NetInput.encode(8, input, 0.0, 0.0, 0.0), copy)
+		_check("持ち替え、押し続け、調べるも届く (%d)" % select, copy.select == select and copy.shoot_held == (select == 1) and copy.interact_pressed == (select == 0), copy.select)
+	input.select = PlayerInput.SELECT_NONE
 	_check("形の違う入力は受け取らない", not NetInput.is_valid([1, 2, 3]) and not NetInput.is_valid("x") and not NetInput.is_valid([0, NAN, 0, 0, 0, 0, 0, 0]), "")
 
 	var queue: InputQueue = InputQueue.new()
@@ -1854,6 +2092,16 @@ func _test_net_match() -> void:
 	_check("自分が倒されると、倒した相手が出る", me.health == 0 and client._hud.down_label.text.contains(client.display_name(puppet)), [me.health, client._hud.down_label.text])
 	await _seconds(0.6)
 	_check("自分も決めた時間で生き返る", me.health == versus.player_health and client._hud.down_label.text == "" and me.global_position.distance_to(me_on_host.global_position) < 0.5, [me.health, me.global_position])
+
+	# 床の銃は部屋が拾う判定をし、拾った銃は参加者の手にも届く。
+	var smg_host: GunPickup = host.find_child("SmgNorth", true, false) as GunPickup
+	var smg_client: GunPickup = client.find_child("SmgNorth", true, false) as GunPickup
+	for player: Player in [me, me_on_host]:
+		player.global_position = smg_host.global_position + Vector3(0, 0.05, 0)
+		player.velocity = Vector3.ZERO
+	client._prediction.clear()
+	await _seconds(0.5)
+	_check("通信: 部屋で拾った銃が、参加者の手にも届く", me_on_host.weapon.settings == smg_host.gun and me.weapon.settings == smg_client.gun and not smg_client.is_available() and not smg_host.is_available(), [me_on_host.weapon.settings.name_key, me.weapon.settings.name_key])
 
 	# 試合中は、新しく部屋に入れない。
 	var late: NetSession = NetSession.new(net)

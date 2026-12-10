@@ -145,8 +145,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	# 撃つとリロードは、メニューなどが使わなかったクリックだけを受け取る。銃が使った後に消す。
 	elif event.is_action_pressed("shoot"):
 		input.shoot_pressed = true
+		input.shoot_held = true
 	elif event.is_action_pressed("reload"):
 		input.reload_pressed = true
+	elif event.is_action_pressed("weapon_1"):
+		input.select = 0
+	elif event.is_action_pressed("weapon_2"):
+		input.select = 1
+	elif event.is_action_pressed("holster"):
+		input.select = Loadout.HOLSTERED
+	elif event.is_action_pressed("interact"):
+		input.interact_pressed = true
 	elif event is InputEventMouseButton:
 		# ホイールの1目盛りで、1回の更新だけ前へ進む (ホイールでのタップストレイフ)、またはジャンプする。
 		if event.is_action_pressed(&"move_forward_alt"):
@@ -177,7 +186,7 @@ func _physics_process(delta: float) -> void:
 		_process_down(delta)
 		return
 	_update_crouch(delta)
-	is_aiming = input.aim and weapon.equipped and _mantle_left <= 0.0
+	is_aiming = input.aim and weapon.equipped and not weapon.holstered and _mantle_left <= 0.0
 	_update_lean(delta)
 	if _mantle_left > 0.0:
 		_process_mantle(delta)
@@ -394,6 +403,14 @@ func own_rids() -> Array[RID]:
 	return rids
 
 
+## 蹴られて押し飛ばされる。push は足す速さ (m/s)。
+func push(amount: Vector3) -> void:
+	if health <= 0:
+		return
+	velocity += amount
+	_mantle_left = 0.0
+
+
 ## 体力を回復する。最大を超える分は回復しない。実際に回復した量を返す。
 func heal(amount: int) -> int:
 	if health <= 0:
@@ -453,8 +470,8 @@ func _target_speed() -> float:
 	var speed: float = settings.sprint_speed if input.sprint else settings.walk_speed
 	if is_crouching:
 		speed = settings.crouch_speed
-	# のぞき込んでいる間は走れない。
-	return minf(speed, settings.aim_speed) if is_aiming else speed
+	# のぞき込んでいる間は走れない。狙撃銃などは、さらに遅くなる。
+	return minf(speed, settings.aim_speed * weapon.settings.ads_move_multiplier) if is_aiming else speed
 
 
 ## スライディングの開始と終了を判定し、開始時の加速を反映した水平速度を返す。

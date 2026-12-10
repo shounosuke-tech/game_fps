@@ -10,6 +10,10 @@ const CROUCH: int = 8
 const AIM: int = 16
 const SHOOT: int = 32
 const RELOAD: int = 64
+const SHOOT_HELD: int = 128
+const INTERACT: int = 256
+## 持ち替えの操作は、ボタンのこの位置から2ビットに入れる (PlayerInput.select に 2 を足した値)
+const SELECT_SHIFT: int = 9
 const SIZE: int = 8
 
 
@@ -30,6 +34,11 @@ static func encode(seq: int, input: PlayerInput, yaw: float, pitch: float, view_
 		flags |= SHOOT
 	if input.reload_pressed:
 		flags |= RELOAD
+	if input.shoot_held:
+		flags |= SHOOT_HELD
+	if input.interact_pressed:
+		flags |= INTERACT
+	flags |= (input.select - PlayerInput.SELECT_NONE) << SELECT_SHIFT
 	return [seq, input.move.x, input.move.y, flags, input.lean, yaw, pitch, view_time]
 
 
@@ -71,4 +80,7 @@ static func apply(packet: Array, input: PlayerInput) -> void:
 	input.aim = flags & AIM != 0
 	input.shoot_pressed = flags & SHOOT != 0
 	input.reload_pressed = flags & RELOAD != 0
+	input.shoot_held = flags & SHOOT_HELD != 0
+	input.interact_pressed = flags & INTERACT != 0
+	input.select = ((flags >> SELECT_SHIFT) & 0b11) + PlayerInput.SELECT_NONE
 	input.lean = clampf(float(packet[4]), -1.0, 1.0)

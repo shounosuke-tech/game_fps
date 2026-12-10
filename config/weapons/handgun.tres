@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="WeaponSettings" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon/weapon_settings.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/placeholder_view_handgun.png" id="view"]
+[ext_resource type="Texture2D" path="res://assets/sprites/placeholder_world_handgun.png" id="world"]
+[ext_resource type="AudioStream" path="res://assets/sounds/placeholder_shoot_handgun.wav" id="shoot"]
+
+[resource]
+script = ExtResource("1")
+name_key = "WEAPON_HANDGUN"
+view_texture = ExtResource("view")
+world_texture = ExtResource("world")
+shoot_sound = ExtResource("shoot")
+
+damage = 34
+weak_point_multiplier = 1.5
+shots_per_second = 5.0
+magazine_size = 7
+start_reserve = 28
+max_reserve = 56
+reload_time = 1.4
+empty_reload_extra = 0.3
+max_range = 100.0
+fire_buffer_time = 0.12
+pickup_ammo = 14
+draw_time = 0.3
+recoil_angle = 2.5
+recoil_recovery_time = 0.07
+gun_kick = 14.0
+ads_zoom = 1.5
+ads_time = 0.12
+ads_recoil_multiplier = 0.5
+ads_gun_raise = 20.0

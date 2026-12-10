@@ -1,5 +1,5 @@
 extends Control
-## 照準、命中の印、残弾、リロードの進み具合を描く。
+## 照準、命中の印、残弾、リロードの進み具合、手に持っている銃を描く。
 
 const CREAM: Color = Color("f4f0e0")
 const YELLOW: Color = Color("f2c14e")
@@ -19,6 +19,10 @@ const DIGITS: Array[int] = [
 const DIGIT_SCALE: int = 2
 ## 開発中の起動 (デバッグ版) だけ、今の速さ (m/s) を左下に出す。数値の調整に使う。販売用の書き出しでは出ない
 const SPEED_POSITION: Vector2 = Vector2(8, 150)
+## 弾倉の弾を1発ずつの絵で描く上限。これより多い銃は数字で示す
+const MAX_ROUND_ICONS: int = 10
+## スコープをのぞいたとき、丸い窓の半径 (ドット)
+const SCOPE_RADIUS: int = 80
 
 @export var weapon: Weapon
 @export var player: Player
@@ -29,11 +33,22 @@ var _mark_left: float = 0.0
 var _mark_color: Color = CREAM
 var _mark_length: int = 4
 var _hurt_left: float = 0.0
+var _name_label: Label
 
 
 func _ready() -> void:
 	weapon.shot_landed.connect(_on_shot_landed)
 	player.damaged.connect(_on_player_damaged)
+	# 手に持っている銃の名前。弾の上に右寄せで出す。
+	_name_label = Label.new()
+	_name_label.theme = PauseMenu.make_theme()
+	_name_label.position = Vector2(120, 146)
+	_name_label.size = Vector2(166, 14)
+	_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_name_label.add_theme_color_override("font_outline_color", DARK)
+	_name_label.add_theme_constant_override("outline_size", 4)
+	_name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_name_label)
 
 
 func _process(delta: float) -> void:
@@ -52,27 +67,76 @@ func _draw() -> void:
 			for corner: Vector2 in [Vector2(i, i), Vector2(-i - 1, i), Vector2(i, -i - 1), Vector2(-i - 1, -i - 1)]:
 				draw_rect(Rect2(center + corner, Vector2.ONE), _mark_color)
 
+	if _is_scoped():
+		_draw_scope(center)
 	var state: WeaponState = weapon.state
-	if state.is_reloading():
+	if state.is_reloading() and not weapon.holstered:
 		draw_rect(Rect2(144, 102, 32, 4), DARK)
 		draw_rect(Rect2(145, 103, roundf(30.0 * state.reload_progress()), 2), CREAM)
-	var size_max: int = weapon.settings.magazine_size if weapon.equipped else 0
-	for i: int in size_max:
-		var at: Vector2 = Vector2(312 - (size_max - i) * 6, 164)
-		draw_rect(Rect2(at - Vector2.ONE, Vector2(6, 12)), DARK)
-		var empty_color: Color = RED if state.ammo == 0 else DIM
-		if i < state.ammo:
-			draw_rect(Rect2(at, Vector2(4, 10)), YELLOW)
-		else:
-			draw_rect(Rect2(at + Vector2(0, 8), Vector2(4, 2)), empty_color)
+	_name_label.visible = weapon.equipped
 	if weapon.equipped:
-		# 予備の弾の数を、弾倉の左に右寄せで示す。尽きたら赤。
-		var reserve_color: Color = RED if state.reserve == 0 else CREAM
-		_draw_number(state.reserve, Vector2(312 - size_max * 6 - 6, 164), reserve_color)
+		_name_label.text = tr("WEAPON_FISTS" if weapon.holstered else weapon.settings.name_key)
+		_draw_slots()
+	if weapon.equipped and not weapon.holstered:
+		_draw_ammo(state)
 
 	_draw_health()
 	if show_speed:
 		_draw_speed()
+
+
+## スコープをのぞいているか。
+func _is_scoped() -> bool:
+	return weapon.equipped and not weapon.holstered and weapon.settings.scope and player.aim_amount > 0.9
+
+
+## スコープの丸い窓の外を暗くし、十字の線を描く。
+func _draw_scope(center: Vector2) -> void:
+	for y: int in 180:
+		var dy: float = y + 0.5 - center.y
+		var half: int = 0
+		if absf(dy) < SCOPE_RADIUS:
+			half = roundi(sqrt(SCOPE_RADIUS * SCOPE_RADIUS - dy * dy))
+		var left: int = int(center.x) - half
+		draw_rect(Rect2(0, y, left, 1), DARK)
+		draw_rect(Rect2(int(center.x) + half, y, 320 - int(center.x) - half, 1), DARK)
+	draw_rect(Rect2(center.x - SCOPE_RADIUS, center.y, SCOPE_RADIUS * 2, 1), DARK)
+	draw_rect(Rect2(center.x, center.y - SCOPE_RADIUS, 1, SCOPE_RADIUS * 2), DARK)
+
+
+## 持っている銃の枠 (1、2)。手に持っている枠は黄色、空の枠は暗く描く。
+func _draw_slots() -> void:
+	for slot: int in Loadout.SLOT_COUNT:
+		var color: Color = DIM
+		if weapon.loadout.slots[slot] != null:
+			color = YELLOW if weapon.loadout.current == slot else CREAM
+		_draw_number(slot + 1, Vector2(304 + slot * 10 - 2, 148), color)
+
+
+## 弾倉と予備の弾。少ない弾倉は1発ずつの絵で、多い弾倉は数字で示す。
+func _draw_ammo(state: WeaponState) -> void:
+	var size_max: int = weapon.settings.magazine_size
+	var empty_color: Color = RED if state.ammo == 0 else DIM
+	var left: int = 312
+	if size_max <= MAX_ROUND_ICONS:
+		for i: int in size_max:
+			var at: Vector2 = Vector2(312 - (size_max - i) * 6, 164)
+			draw_rect(Rect2(at - Vector2.ONE, Vector2(6, 12)), DARK)
+			if i < state.ammo:
+				draw_rect(Rect2(at, Vector2(4, 10)), YELLOW)
+			else:
+				draw_rect(Rect2(at + Vector2(0, 8), Vector2(4, 2)), empty_color)
+		left = 312 - size_max * 6
+	else:
+		_draw_number(state.ammo, Vector2(312, 164), YELLOW if state.ammo > 0 else RED)
+		left = 312 - _text_width(str(state.ammo))
+		# 弾倉と予備の間の仕切り
+		draw_rect(Rect2(left - 6, 163, 4, 12), DARK)
+		draw_rect(Rect2(left - 5, 164, 2, 10), DIM)
+		left -= 6
+	# 予備の弾の数を、弾倉の左に右寄せで示す。尽きたら赤。
+	var reserve_color: Color = RED if state.reserve == 0 else CREAM
+	_draw_number(state.reserve, Vector2(left - 6, 164), reserve_color)
 
 
 ## 今の水平の速さを、小数1桁で描く。

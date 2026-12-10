@@ -3,6 +3,11 @@
 [ext_resource type="Script" path="res://scripts/main/room_navigation.gd" id="1_n2ejs"]
 [ext_resource type="Texture2D" path="res://assets/textures/placeholder_floor.png" id="2_vqt8a"]
 [ext_resource type="Texture2D" path="res://assets/textures/placeholder_wall.png" id="3_2ih5j"]
+[ext_resource type="PackedScene" path="res://scenes/gun_pickup.tscn" id="gun_pickup"]
+[ext_resource type="Resource" path="res://config/weapons/smg.tres" id="gun_smg"]
+[ext_resource type="Resource" path="res://config/weapons/rifle.tres" id="gun_rifle"]
+[ext_resource type="Resource" path="res://config/weapons/shotgun.tres" id="gun_shotgun"]
+[ext_resource type="Resource" path="res://config/weapons/sniper.tres" id="gun_sniper"]
 
 [sub_resource type="Environment" id="Environment_bkq37"]
 background_mode = 1
@@ -430,3 +435,25 @@ transform = Transform3D(0.26311734, 0, -0.9647638, 0, 1, 0, 0.9647638, 0, 0.2631
 
 [node name="Spawn16" type="Marker3D" parent="SpawnPoints" unique_id=2022469551 groups=["spawn_points"]]
 transform = Transform3D(0.29408586, 0, -0.955779, 0, 1, 0, 0.955779, 0, 0.29408586, -13, 0, 4)
+
+[node name="Guns" type="Node3D" parent="."]
+
+[node name="SmgNorth" parent="Guns" instance=ExtResource("gun_pickup")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -20)
+gun = ExtResource("gun_smg")
+
+[node name="SmgSouth" parent="Guns" instance=ExtResource("gun_pickup")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 20)
+gun = ExtResource("gun_smg")
+
+[node name="ShotgunCenter" parent="Guns" instance=ExtResource("gun_pickup")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+gun = ExtResource("gun_shotgun")
+
+[node name="RifleWest" parent="Guns" instance=ExtResource("gun_pickup")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22, 2.4, 5)
+gun = ExtResource("gun_rifle")
+
+[node name="SniperEast" parent="Guns" instance=ExtResource("gun_pickup")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 2.4, -5)
+gun = ExtResource("gun_sniper")

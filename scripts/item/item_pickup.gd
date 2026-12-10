@@ -56,7 +56,11 @@ func _apply(player: Player) -> bool:
 		Kind.AMMO:
 			return _give_ammo(player, settings.ammo_amount)
 		Kind.DROPPED_AMMO:
-			return _give_ammo(player, settings.dropped_ammo_amount)
+			# 倒れた人が落とした弾は、拾った人が手に持っている銃の弾になる。量は銃ごとに決める。
+			var amount: int = settings.dropped_ammo_amount
+			if player.weapon.settings.pickup_ammo > 0:
+				amount = player.weapon.settings.pickup_ammo
+			return _give_ammo(player, amount)
 	return false
 
 

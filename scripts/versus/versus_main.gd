@@ -14,6 +14,9 @@ enum Transport { DIRECT, STEAM }
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/versus/versus_player.tscn")
 const DROP_SCENE: PackedScene = preload("res://scenes/dropped_ammo.tscn")
+const GUN_SCENE: PackedScene = preload("res://scenes/gun_pickup.tscn")
+## 銃を拾った結果のうち、入れ替えたことを表す値 (通信で送る)
+const GUN_SWAPPED: int = Loadout.TakeResult.NEEDS_SWAP
 ## 参加者が、入力と一緒に送る直前の入力の数。どれかが落ちても届くようにする
 const INPUT_REDUNDANCY: int = 4
 ## 部屋のボットの持ち主の番号
@@ -65,6 +68,9 @@ var _histories: Array[PoseHistory] = []
 ## 床に落ちた弾。番号で部屋と参加者の物を対応させる
 var _drops: Dictionary[int, ItemPickup] = {}
 var _next_drop_id: int = 0
+## 床の銃。番号で部屋と参加者の物を対応させる。マップに置いた物は 0 から順に番号を付ける
+var _guns: Dictionary[int, GunPickup] = {}
+var _next_gun_id: int = 0
 var _paused: bool = false
 # 部屋だけが使う
 var _queues: Dictionary[int, InputQueue] = {}
@@ -94,6 +100,7 @@ func _ready() -> void:
 	_hud.title_requested.connect(Title.go_to.bind(get_tree()))
 	_hud.start_requested.connect(_start_match)
 	_hud.invite_requested.connect(func() -> void: SteamLink.invite(lobby_id))
+	_collect_map_guns()
 	match mode:
 		Mode.OFFLINE:
 			var list: Array[int] = [_my_id()]
@@ -248,6 +255,7 @@ func _add_player(slot: int, owner: int) -> Player:
 		player.died.connect(_on_player_died.bind(player))
 	if mode == Mode.HOST:
 		player.weapon.fired.connect(_on_fired.bind(slot))
+		player.weapon.pushed.connect(_on_pushed)
 		if owner != BOT_OWNER and not mine:
 			_queues[slot] = InputQueue.new()
 			player.weapon.resolver = _resolve_shot.bind(slot)
@@ -280,6 +288,7 @@ func _clear_match() -> void:
 	_lives.clear()
 	_histories.clear()
 	_drops.clear()
+	_reset_guns()
 	_respawn_left.clear()
 	_queues.clear()
 	_view_times.clear()
@@ -312,6 +321,7 @@ func _start_match() -> void:
 
 
 func _advance_match(delta: float) -> void:
+	_update_guns(delta)
 	for player: Player in _respawn_left.keys():
 		_respawn_left[player] -= delta
 		if _respawn_left[player] <= 0.0:
@@ -382,14 +392,174 @@ func _on_drop_taken(id: int, drop: ItemPickup) -> void:
 		session.send(0, "drop_taken", [id, id_of(drop.taker), drop.ammo_given])
 
 
+# --- 床の銃 -------------------------------------------------------------
+
+
+func _collect_map_guns() -> void:
+	for node: Node in get_tree().get_nodes_in_group("gun_pickups"):
+		var gun: GunPickup = node as GunPickup
+		if _world.is_ancestor_of(gun):
+			gun.id = _next_gun_id
+			_guns[gun.id] = gun
+			_next_gun_id += 1
+
+
+## 試合の始めに、置いていった銃を消し、マップの銃をすべて出す。
+func _reset_guns() -> void:
+	for id: int in _guns.keys():
+		var gun: GunPickup = _guns[id]
+		if gun.dropped:
+			_remove_gun(id)
+		else:
+			gun.restore()
+			gun.time_left = 0.0
+
+
+## 部屋 (と通信なし) だけが行う。拾う判定と、また現れる、消える時間を進める。
+func _update_guns(delta: float) -> void:
+	for id: int in _guns.keys():
+		var gun: GunPickup = _guns[id]
+		if gun.is_available():
+			if gun.dropped:
+				gun.time_left -= delta
+				if gun.time_left <= 0.0:
+					_remove_gun(id)
+					if mode == Mode.HOST:
+						session.send(0, "gun_gone", id)
+					continue
+			_try_pick(gun)
+		else:
+			gun.time_left -= delta
+			if gun.time_left <= 0.0:
+				gun.restore()
+				if mode == Mode.HOST:
+					session.send(0, "gun_back", id)
+
+
+## 銃に重なっている人が拾えるか試す。2丁持っている人は、調べるを押すと入れ替える。
+func _try_pick(gun: GunPickup) -> void:
+	for body: Node3D in gun.get_overlapping_bodies():
+		var player: Player = body as Player
+		if player == null or player.health <= 0 or not players.has(player) or not gun.reaches(player):
+			continue
+		var ammo: Array[int] = gun.ammo_for_taker()
+		var result: Loadout.TakeResult = player.weapon.take(gun.gun, ammo[1], ammo[0])
+		if result == Loadout.TakeResult.ADDED or result == Loadout.TakeResult.AMMO:
+			_gun_taken(gun, player, result, ammo)
+			return
+		if result == Loadout.TakeResult.NEEDS_SWAP and player.input.interact_pressed:
+			player.input.interact_pressed = false
+			var held: WeaponState = player.weapon.state
+			var rounds: int = held.ammo + held.reserve
+			var dropped: WeaponSettings = player.weapon.swap(gun.gun, ammo[1], ammo[0])
+			if dropped:
+				_gun_taken(gun, player, GUN_SWAPPED, ammo)
+				_drop_gun(dropped, rounds, player.global_position)
+			return
+
+
+func _gun_taken(gun: GunPickup, player: Player, result: int, ammo: Array[int]) -> void:
+	gun.take(player.local)
+	if mode == Mode.HOST:
+		session.send(0, "gun_taken", [gun.id, id_of(player), result, ammo[0], ammo[1]])
+	if gun.dropped:
+		_remove_gun(gun.id)
+	else:
+		gun.time_left = settings.gun_respawn_time
+
+
+## 部屋 (と通信なし) が、入れ替えで置いていった銃を床に出す。
+func _drop_gun(weapon: WeaponSettings, rounds: int, at: Vector3) -> void:
+	var id: int = _next_gun_id
+	_next_gun_id += 1
+	_add_dropped_gun(id, weapon, rounds, at)
+	if mode == Mode.HOST:
+		session.send(0, "gun_drop", [id, settings.weapons.find(weapon), rounds, at])
+
+
+func _add_dropped_gun(id: int, weapon: WeaponSettings, rounds: int, at: Vector3) -> void:
+	var gun: GunPickup = GUN_SCENE.instantiate() as GunPickup
+	gun.gun = weapon
+	gun.id = id
+	gun.dropped = true
+	gun.rounds = rounds
+	gun.time_left = settings.dropped_gun_time
+	gun.position = at
+	_guns[id] = gun
+	_world.add_child(gun)
+
+
+## 床の銃を消す。拾った音が鳴り終わるまで待ってから消す。
+func _remove_gun(id: int) -> void:
+	var gun: GunPickup = _guns.get(id)
+	_guns.erase(id)
+	if not is_instance_valid(gun):
+		return
+	gun.take(false)
+	get_tree().create_timer(1.0).timeout.connect(gun.queue_free)
+
+
+## 参加者: 部屋から、誰かが銃を拾ったと届いた。
+func _client_gun_taken(data: Array) -> void:
+	var gun: GunPickup = _guns.get(int(data[0]))
+	var slot: int = int(data[1])
+	var mine: bool = slot == my_slot
+	if is_instance_valid(gun):
+		gun.take(mine)
+		if gun.dropped:
+			_remove_gun(gun.id)
+		if mine and local_player:
+			var ammo: int = int(data[3])
+			var reserve: int = int(data[4])
+			if int(data[2]) == GUN_SWAPPED:
+				local_player.weapon.swap(gun.gun, reserve, ammo)
+			else:
+				local_player.weapon.take(gun.gun, reserve, ammo)
+
+
+## 撃った物を通信で伝える番号。銃なら settings.weapons の番号、素手なら負の数。
+func _fire_code(weapon: Weapon) -> int:
+	if weapon.holstered:
+		return -1 - weapon.last_melee
+	return maxi(settings.weapons.find(weapon.settings), 0)
+
+
+func _show_remote_fire(slot: int, code: int) -> void:
+	var weapon: Weapon = players[slot].weapon
+	if code < 0:
+		weapon.show_remote_fire(null, (-1 - code) as Weapon.Melee)
+	elif code < settings.weapons.size():
+		weapon.show_remote_fire(settings.weapons[code])
+
+
+## 部屋: 蹴られた人が通信の参加者なら、押されたことを伝える。
+func _on_pushed(target: Player, push: Vector3) -> void:
+	var slot: int = id_of(target)
+	if slot >= 0 and owners[slot] != BOT_OWNER and owners[slot] != _my_id():
+		session.send(owners[slot], "push", push)
+
+
 func _update_hud() -> void:
 	if local_player == null:
 		_hud.show_status(rules.time_left, 0, 1)
+		_hud.show_hint("")
 		return
 	_hud.show_status(rules.time_left, rules.score(my_slot), rules.rank_of(my_slot))
 	var killer: Player = local_player.last_attacker as Player
 	var by: String = display_name(killer) if killer and killer != local_player else ""
 	_hud.show_down(by, _respawn_left.get(local_player, 0.0))
+	_hud.show_hint(_swap_hint())
+
+
+## 2丁持っていて、持っていない銃の上にいるときの案内。
+func _swap_hint() -> String:
+	if local_player.health <= 0 or not local_player.weapon.loadout.is_full():
+		return ""
+	for gun: GunPickup in _guns.values():
+		if is_instance_valid(gun) and gun.is_available() and gun.overlaps_body(local_player) and gun.reaches(local_player) and local_player.weapon.loadout.has(gun.gun) < 0:
+			var key: String = UserSettings.describe(UserSettings.event_of(&"interact"))
+			return tr("WEAPON_SWAP_HINT").format({"key": key, "name": tr(gun.gun.name_key)})
+	return ""
 
 
 func _end() -> void:
@@ -629,7 +799,7 @@ func _on_remote_landed(damaged: bool, downed: bool, weak: bool, slot: int) -> vo
 func _on_fired(slot: int) -> void:
 	for peer: int in session.peers():
 		if peer != owners[slot]:
-			session.send(peer, "fired", slot, false)
+			session.send(peer, "fired", [slot, _fire_code(players[slot].weapon)], false)
 
 
 func _on_peer_joined(_id: int) -> void:
@@ -734,9 +904,24 @@ func _on_message(from: int, kind: String, data: Variant) -> void:
 		"kill":
 			_client_kill(data)
 		"fired":
-			var slot: int = int(data)
+			var slot: int = int(data[0])
 			if slot != my_slot and slot >= 0 and slot < players.size():
-				players[slot].weapon.show_remote_fire()
+				_show_remote_fire(slot, int(data[1]))
+		"push":
+			if local_player:
+				local_player.push(data)
+		"gun_taken":
+			_client_gun_taken(data)
+		"gun_drop":
+			var index: int = int(data[1])
+			if index >= 0 and index < settings.weapons.size():
+				_add_dropped_gun(int(data[0]), settings.weapons[index], int(data[2]), data[3])
+		"gun_back":
+			var back: GunPickup = _guns.get(int(data))
+			if is_instance_valid(back):
+				back.restore()
+		"gun_gone":
+			_remove_gun(int(data))
 		"hit":
 			if local_player:
 				local_player.weapon.confirm_hit(bool(data[0]), bool(data[1]))

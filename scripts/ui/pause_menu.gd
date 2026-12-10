@@ -14,6 +14,8 @@ const CREAM: Color = Color("f4f0e0")
 const YELLOW: Color = Color("f2c14e")
 const FONT_SIZE: int = 12
 const KEY_BUTTON_WIDTH: int = 84
+## キーの表を見せる高さ (ドット)。入りきらない分は、ホイールやスクロールバーで送る
+const KEYS_HEIGHT: int = 112
 
 ## 割り当てを待っている操作。待っていなければ空。
 var waiting_action: StringName = &""
@@ -155,7 +157,14 @@ func _build_keys_page() -> VBoxContainer:
 		button.pressed.connect(start_waiting.bind(action))
 		_key_buttons[action] = button
 		grid.add_child(button)
-	page.add_child(grid)
+	# 操作が増えて画面に入りきらないので、表は決めた高さで切り、送って見る。
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.custom_minimum_size.y = KEYS_HEIGHT
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	scroll.follow_focus = true
+	scroll.add_child(grid)
+	page.add_child(scroll)
 
 	# マウス感度は、キーの表の空いた最後の欄に置く。
 	grid.add_child(_label("SETTINGS_MOUSE"))
@@ -262,6 +271,9 @@ static func make_theme() -> Theme:
 	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		theme.set_color(state, "Button", CREAM)
 	theme.set_color("font_color", "Label", CREAM)
+	theme.set_stylebox("scroll", "VScrollBar", _box(SHADE, SHADE))
+	for state: String in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		theme.set_stylebox(state, "VScrollBar", _box(MID, MID))
 	return theme
 
 

@@ -6,14 +6,20 @@ signal reload_finished
 
 enum FireResult { NONE, FIRED, EMPTY }
 
+## 撃てるまでの残りが、これ以下なら撃てる (秒)。足し引きの誤差を吸収する
+const COOLDOWN_EPSILON: float = 0.0001
+
 var ammo: int
 ## 予備の弾。リロードすると、ここから弾倉へ移る。
 var reserve: int
 var reload_left: float = 0.0
+## これまでに撃った数。弾のばらつきの乱数の種に使い、部屋と参加者で同じ散り方にする
+var shots_fired: int = 0
 
 var _settings: WeaponSettings
 var _cooldown: float = 0.0
 var _buffer_left: float = -1.0
+var _reload_total: float = 1.0
 
 
 func _init(settings: WeaponSettings) -> void:
@@ -28,7 +34,7 @@ func is_reloading() -> bool:
 
 ## リロードの進み具合を 0〜1 で返す。
 func reload_progress() -> float:
-	return 1.0 - reload_left / _settings.reload_time if is_reloading() else 0.0
+	return 1.0 - reload_left / _reload_total if is_reloading() else 0.0
 
 
 ## 予備の弾を足す。上限を超える分は足さない。実際に足した数を返す。
@@ -42,33 +48,64 @@ func request_fire() -> void:
 	_buffer_left = _settings.fire_buffer_time
 
 
+## 次に撃てるまでを、少なくとも seconds 秒にする (持ち替えた直後など)。
+func delay(seconds: float) -> void:
+	_cooldown = maxf(_cooldown, seconds)
+
+
+## リロードをやめる (持ち替えたとき)。込めた分は戻らない。
+func cancel_reload() -> void:
+	reload_left = 0.0
+
+
 ## リロードを始められたら true を返す。
 func start_reload() -> bool:
 	if is_reloading() or ammo >= _settings.magazine_size or reserve <= 0:
 		return false
-	reload_left = _settings.reload_time
+	_reload_total = _settings.reload_time
+	if ammo == 0 and not _settings.reload_one_by_one:
+		_reload_total += _settings.empty_reload_extra
+	reload_left = _reload_total
 	_buffer_left = -1.0
 	return true
 
 
 ## 時間を進め、この瞬間に発射したかどうかを返す。
-func advance(delta: float) -> FireResult:
-	_cooldown = maxf(_cooldown - delta, 0.0)
+## held が true なら、押しっぱなし (連射の銃) として、弾がある限り撃ち続ける。
+func advance(delta: float, held: bool = false) -> FireResult:
+	# 撃てるまでの残り。連射の間隔が更新の間隔で割り切れなくても速さが変わらないよう、1回分の端数は持ち越す。
+	_cooldown -= delta
+	# 1発ずつ込める銃は、弾が残っていれば、撃とうとした時点で込めるのをやめる。
+	if _settings.reload_one_by_one and is_reloading() and (_buffer_left >= 0.0 or held) and ammo > 0:
+		reload_left = 0.0
 	if is_reloading():
 		reload_left = maxf(reload_left - delta, 0.0)
 		if not is_reloading():
 			var moved: int = mini(_settings.magazine_size - ammo, reserve)
+			if _settings.reload_one_by_one:
+				moved = mini(moved, 1)
 			ammo += moved
 			reserve -= moved
-			reload_finished.emit()
+			if _settings.reload_one_by_one and ammo < _settings.magazine_size and reserve > 0:
+				reload_left = _reload_total
+			else:
+				reload_finished.emit()
 	var result: FireResult = FireResult.NONE
-	if _buffer_left >= 0.0 and not is_reloading() and is_zero_approx(_cooldown):
+	var wants: bool = _buffer_left >= 0.0 or (held and ammo > 0)
+	if wants and not is_reloading() and _cooldown <= COOLDOWN_EPSILON:
 		_buffer_left = -1.0
 		if ammo > 0:
 			ammo -= 1
-			_cooldown = 1.0 / _settings.shots_per_second
+			shots_fired += 1
+			# 撃ち続けているときだけ端数を持ち越す。しばらく撃っていなければ持ち越さない。
+			var carry: float = _cooldown if _cooldown > -delta else 0.0
+			_cooldown = carry + 1.0 / _settings.shots_per_second
 			result = FireResult.FIRED
 		else:
 			result = FireResult.EMPTY
 	_buffer_left = maxf(_buffer_left - delta, -1.0)
 	return result
+
+
+func get_settings() -> WeaponSettings:
+	return _settings

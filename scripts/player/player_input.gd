@@ -3,6 +3,9 @@ extends RefCounted
 ## プレイヤーの体を動かす入力。人ならキーボードとマウス、ボットなら AI が中身を決める。
 ## 体 (Player) と銃 (Weapon) は、この中身だけを見て動く。
 
+## 持ち替えの操作がない
+const SELECT_NONE: int = -2
+
 ## 移動 (x: 右が正、y: 後ろが正)。長さは 1 まで
 var move: Vector2 = Vector2.ZERO
 var jump_held: bool = false
@@ -11,10 +14,15 @@ var crouch: bool = false
 var aim: bool = false
 ## リーン (-1: 左、1: 右)
 var lean: float = 0.0
+## 撃つボタンを押し続けているか (連射の銃で使う)
+var shoot_held: bool = false
 ## 押した瞬間の入力。使った側が consume_presses で消す。
 var jump_pressed: bool = false
 var shoot_pressed: bool = false
 var reload_pressed: bool = false
+var interact_pressed: bool = false
+## 持ち替える枠 (0、1)。Loadout.HOLSTERED ならしまう。SELECT_NONE なら操作なし
+var select: int = SELECT_NONE
 ## ホイールで前進した。ホイールは押しっぱなしにできないので、次の1回の更新だけ前へ進む。
 var forward_pulse: bool = false
 ## ホイールでジャンプした。次の1回の更新だけ、ジャンプを押したことにする。
@@ -39,6 +47,8 @@ func read_local() -> void:
 	crouch = Input.is_action_pressed("crouch")
 	aim = Input.is_action_pressed("aim")
 	lean = Input.get_axis("lean_left", "lean_right")
+	# 押したことは、メニューなどが使わなかったクリックだけで受け取る (体の _unhandled_input)。離したことはここで見る。
+	shoot_held = shoot_held and Input.is_action_pressed("shoot")
 
 
 ## 押した瞬間の入力を消す。体と銃が使い終わった後に呼ぶ。
@@ -46,6 +56,8 @@ func consume_presses() -> void:
 	jump_pressed = false
 	shoot_pressed = false
 	reload_pressed = false
+	interact_pressed = false
+	select = SELECT_NONE
 
 
 ## すべて離した状態にする。
@@ -58,4 +70,5 @@ func clear() -> void:
 	crouch = false
 	aim = false
 	lean = 0.0
+	shoot_held = false
 	consume_presses()

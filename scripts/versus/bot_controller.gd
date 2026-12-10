@@ -89,6 +89,8 @@ func _fight(seen: Player, delta: float) -> void:
 	var off_pitch: float = absf(wanted.y - _player.pitch)
 	if brain.can_fire() and off_yaw <= tolerance and off_pitch <= tolerance:
 		input.shoot_pressed = true
+		# 連射の銃は、狙えている間は押し続ける。
+		input.shoot_held = _player.weapon.settings.automatic
 
 
 func _roam(delta: float) -> void:

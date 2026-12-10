@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="WeaponSettings" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon/weapon_settings.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/placeholder_view_sniper.png" id="view"]
+[ext_resource type="Texture2D" path="res://assets/sprites/placeholder_world_sniper.png" id="world"]
+[ext_resource type="AudioStream" path="res://assets/sounds/placeholder_shoot_sniper.wav" id="shoot"]
+[ext_resource type="AudioStream" path="res://assets/sounds/placeholder_bolt.wav" id="cycle"]
+
+[resource]
+script = ExtResource("1")
+name_key = "WEAPON_SNIPER"
+view_texture = ExtResource("view")
+world_texture = ExtResource("world")
+shoot_sound = ExtResource("shoot")
+cycle_sound = ExtResource("cycle")
+cycle_delay = 0.45
+damage = 140
+weak_point_multiplier = 1.5
+shots_per_second = 0.83
+magazine_size = 5
+start_reserve = 10
+max_reserve = 25
+reload_time = 3.0
+max_range = 200.0
+fire_buffer_time = 0.12
+pickup_ammo = 5
+draw_time = 0.5
+hip_spread = 6.0
+ads_spread = 0.0
+recoil_angle = 7.0
+recoil_recovery_time = 0.2
+gun_kick = 30.0
+ads_zoom = 4.0
+ads_time = 0.2
+ads_recoil_multiplier = 0.6
+ads_gun_raise = 60.0
+ads_move_multiplier = 0.6
+scope = true

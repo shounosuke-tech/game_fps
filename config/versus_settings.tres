@@ -1,6 +1,11 @@
-[gd_resource type="Resource" script_class="VersusSettings" format=3]
+[gd_resource type="Resource" script_class="VersusSettings" load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/versus/versus_settings.gd" id="1"]
+[ext_resource type="Resource" path="res://config/weapons/handgun.tres" id="handgun"]
+[ext_resource type="Resource" path="res://config/weapons/smg.tres" id="smg"]
+[ext_resource type="Resource" path="res://config/weapons/rifle.tres" id="rifle"]
+[ext_resource type="Resource" path="res://config/weapons/shotgun.tres" id="shotgun"]
+[ext_resource type="Resource" path="res://config/weapons/sniper.tres" id="sniper"]
 
 [resource]
 script = ExtResource("1")
@@ -8,5 +13,8 @@ time_limit = 300.0
 score_limit = 15
 respawn_delay = 3.0
 bot_count = 7
-spawn_reserve = 16
+spawn_reserve = 28
 player_health = 200
+weapons = Array[Resource]([ExtResource("handgun"), ExtResource("smg"), ExtResource("rifle"), ExtResource("shotgun"), ExtResource("sniper")])
+gun_respawn_time = 20.0
+dropped_gun_time = 30.0
