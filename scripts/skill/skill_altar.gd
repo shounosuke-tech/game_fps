@@ -7,7 +7,7 @@ signal picked(skill: Skill.Id)
 const BOB_HEIGHT: float = 0.06
 const BOB_SPEED: float = 2.0
 
-@export var skill: Skill.Id = Skill.Id.WALL_JUMP
+@export var skill: Skill.Id = Skill.Id.WEAK_POINT
 @export var icon: Texture2D
 
 var _time: float = 0.0

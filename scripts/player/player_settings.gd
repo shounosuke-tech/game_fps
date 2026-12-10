@@ -16,6 +16,32 @@ extends Resource
 ## 空中でキーの方向へ出せる速さ (m/s)。大きいほど、視点を動かさなくても大きく曲がる
 @export_range(0.0, 10.0, 0.1) var air_control_speed: float = 3.0
 
+@export_group("勢い")
+## 走るより速い勢いが、地上で落ちていく速さ (m/s²)。小さいほど、スライディングやジャンプでつけた勢いが長く残る
+@export_range(0.0, 100.0, 0.5) var overspeed_decay: float = 8.0
+## 着地してから、この時間 (秒) は地面で勢いが落ちない。この間に跳べば勢いをつないで跳び続けられる
+@export_range(0.0, 0.5, 0.01) var landing_grace_time: float = 0.08
+## 着地のこの時間 (秒) 前までに押したジャンプは、着地した瞬間に跳ぶ
+@export_range(0.0, 0.5, 0.01) var jump_buffer_time: float = 0.1
+
+@export_group("タップストレイフ")
+## 空中で移動キーを押した瞬間に、勢いの向きをその方向へ曲げる最大の角度 (度)
+@export_range(0.0, 180.0, 1.0) var tap_strafe_turn: float = 45.0
+## 曲げたときに残る速さの割合
+@export_range(0.5, 1.0, 0.01) var tap_strafe_speed_keep: float = 0.95
+## 1回の空中で使える回数
+@export_range(0, 10) var tap_strafe_count: int = 3
+## この速さ (m/s) より遅いときは使えない
+@export_range(0.0, 15.0, 0.1) var tap_strafe_min_speed: float = 4.0
+
+@export_group("壁ジャンプ")
+## 壁を蹴って跳ぶ高さ (m)。空中のどこから跳んでも、上向きの速さはこの高さまで跳べる値にそろえる
+@export_range(0.1, 3.0, 0.05) var wall_jump_height: float = 1.0
+## 壁から離れる向きへ押し出す速さ (m/s)
+@export_range(0.0, 15.0, 0.1) var wall_jump_push_speed: float = 5.0
+## 壁を蹴れる距離 (m)。体の表面から壁までがこの距離以内なら蹴れる
+@export_range(0.05, 1.0, 0.05) var wall_jump_reach: float = 0.35
+
 @export_group("ジャンプ")
 ## ジャンプの高さ (m)
 @export_range(0.1, 5.0, 0.05) var jump_height: float = 1.2

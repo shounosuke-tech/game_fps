@@ -14,11 +14,16 @@ static func wish_direction(input: Vector2, yaw: float) -> Vector3:
 
 
 ## 地上での次の水平速度を返す。
+## 入力の方へ進んでいて、走る速さより速いとき (技でつけた勢い) は、overspeed_decay でゆっくり落とす。
 static func ground_velocity(
 	current: Vector3, direction: Vector3, speed: float, settings: PlayerSettings, delta: float
 ) -> Vector3:
-	var rate: float = settings.deceleration if direction.is_zero_approx() else settings.acceleration
-	return current.move_toward(direction * speed, rate * delta)
+	if direction.is_zero_approx():
+		return current.move_toward(Vector3.ZERO, settings.deceleration * delta)
+	var keep: float = speed
+	if current.dot(direction) > 0.0 and current.length() > settings.sprint_speed + 0.01:
+		keep = maxf(speed, current.length() - settings.overspeed_decay * delta)
+	return current.move_toward(direction * keep, settings.acceleration * delta)
 
 
 ## 空中での次の水平速度を返す。勢いを保ったまま曲がれるが、元の速さより速くはならない。
@@ -32,6 +37,20 @@ static func air_velocity(
 	var gain: float = minf(settings.air_acceleration * delta, missing)
 	var limit: float = maxf(current.length(), settings.air_control_speed)
 	return (current + direction.normalized() * gain).limit_length(limit)
+
+
+## タップストレイフ: 勢いの向きを direction の方へ、最大 tap_strafe_turn 度まで曲げ、速さを少し落とす。
+static func tap_strafe_velocity(current: Vector3, direction: Vector3, settings: PlayerSettings) -> Vector3:
+	var limit: float = deg_to_rad(settings.tap_strafe_turn)
+	var angle: float = current.signed_angle_to(direction, Vector3.UP)
+	return current.rotated(Vector3.UP, clampf(angle, -limit, limit)) * settings.tap_strafe_speed_keep
+
+
+## 壁ジャンプした後の水平の速度。壁へ向かう分を消し、壁と平行な分は残して、壁から離れる向きへ押し出す。
+## wall は壁の向き (壁からプレイヤーへ向かう水平の単位ベクトル)。
+static func wall_jump_velocity(horizontal: Vector3, wall: Vector3, push_speed: float) -> Vector3:
+	var along: Vector3 = horizontal - wall * horizontal.dot(wall)
+	return along + wall * push_speed
 
 
 ## スライディング中の次の水平速度を返す。

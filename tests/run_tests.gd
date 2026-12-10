@@ -36,6 +36,7 @@ func _run() -> void:
 		await _test_mantle()
 		await _test_wall_climb()
 		await _test_wall_jump()
+		await _test_momentum()
 	_test_pitch()
 	await _test_lean()
 	Engine.physics_ticks_per_second = 60
@@ -162,10 +163,9 @@ func _test_wall_climb() -> void:
 
 
 ## 空中で壁の近くにいる状態を作り、ジャンプを押す。押す直前と直後の速度を返す。
-func _kick_off_wall(skill: Skill.Id) -> Array[Vector3]:
+func _kick_off_wall() -> Array[Vector3]:
 	var floor_box: StaticBody3D = _spawn_box(Vector3(0, -0.25, 0), Vector3(20, 0.5, 20))
 	var wall: StaticBody3D = _spawn_box(Vector3(-1.25, 3, 0), Vector3(0.5, 6, 6))
-	_player.skill = skill
 	await _place(FAR + Vector3(-0.4, 0.05, 0))
 	Input.action_press("jump")
 	await physics_frame
@@ -181,19 +181,17 @@ func _kick_off_wall(skill: Skill.Id) -> Array[Vector3]:
 	await _seconds(1.0)
 	floor_box.queue_free()
 	wall.queue_free()
-	_player.skill = Skill.Id.NONE
 	await _seconds(0.1)
 	return [before, kick]
 
 
 ## 部屋6の縦穴と同じ形 (幅 1.9 m の壁の間、奥に高さ 3.4 m の台) で、台へ進みながら、頂点の近くでジャンプを押す。
 ## 台の上に立てたら true を返す。
-func _climb_shaft(skill: Skill.Id) -> bool:
+func _climb_shaft() -> bool:
 	var floor_box: StaticBody3D = _spawn_box(Vector3(0, -0.25, 0), Vector3(20, 0.5, 20))
 	var west: StaticBody3D = _spawn_box(Vector3(-1.2, 3.5, -2), Vector3(0.5, 7, 12))
 	var flat: StaticBody3D = _spawn_box(Vector3(1.05, 2, 0), Vector3(0.2, 4, 4))
 	var block: StaticBody3D = _spawn_box(Vector3(0.3, 1.7, -4.25), Vector3(2.5, 3.4, 4.5))
-	_player.skill = skill
 	await _place(FAR + Vector3(-0.4, 0.05, 1.0))
 	var jumps: int = 0
 	for i: int in 5 * Engine.physics_ticks_per_second:
@@ -215,29 +213,93 @@ func _climb_shaft(skill: Skill.Id) -> bool:
 	var on_top: bool = _player.is_on_floor() and absf(_player.global_position.y - 3.4) < 0.05 and _player.global_position.z < FAR.z - 1.7
 	for body: StaticBody3D in [floor_box, west, flat, block]:
 		body.queue_free()
-	_player.skill = Skill.Id.NONE
 	await _seconds(0.1)
 	return on_top
 
 
 func _test_wall_jump() -> void:
-	var kick: Vector3 = (await _kick_off_wall(Skill.Id.WALL_JUMP))[1]
-	var push: float = _player.skill_settings.wall_jump_push_speed
-	_check("壁ジャンプ: 空中で壁の近くで跳ぶと、壁から離れて上へ跳ぶ", kick.x > push * 0.9 and kick.y > 3.0, kick)
-	var plain: Array[Vector3] = await _kick_off_wall(Skill.Id.NONE)
-	_check("スキルがなければ、空中では跳べない", absf(plain[1].x) < 0.1 and plain[1].y < plain[0].y, plain)
-	var climbed: bool = await _climb_shaft(Skill.Id.WALL_JUMP)
-	_check("壁ジャンプがあれば、部屋6の縦穴から台に上がれる", climbed, _player.global_position)
-	_check("壁ジャンプがなければ、部屋6の台には上がれない", not await _climb_shaft(Skill.Id.NONE), _player.global_position)
+	var kick: Vector3 = (await _kick_off_wall())[1]
+	var push: float = _player.settings.wall_jump_push_speed
+	_check("壁ジャンプ (標準): 空中で壁の近くで跳ぶと、壁から離れて上へ跳ぶ", kick.x > push * 0.9 and kick.y > 3.0, kick)
+	_check("壁ジャンプで、部屋6の縦穴から台に上がれる", await _climb_shaft(), _player.global_position)
 	_check("壁登りだけでは、部屋6の台 (3.4 m) には上がれない", not await _jump_at_wall(3.4, true, true), _player.global_position)
+	var along: Vector3 = PlayerMotion.wall_jump_velocity(Vector3(-3, 0, -2), Vector3(1, 0, 0), push)
+	_check("壁ジャンプは、壁へ向かう勢いを消し、壁に沿う勢いは残す", along.is_equal_approx(Vector3(push, 0, -2)), along)
+
+
+## 走るより速い勢い (スライディングや壁ジャンプでつけたもの) の扱いと、タップストレイフ。
+func _test_momentum() -> void:
+	var run: float = _player.settings.sprint_speed
+	var floor_box: StaticBody3D = _spawn_box(Vector3(0, -0.25, 0), Vector3(80, 0.5, 80))
+	# 地上で走るより速いと、勢いはゆっくり落ちる。
+	await _place(FAR + Vector3(0, 0.05, 30))
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	_player.velocity = Vector3(0, 0, -10)
+	await _seconds(0.25)
+	var early: float = _speed()
+	await _seconds(1.0)
+	_check("走るより速い勢いは、地上でゆっくり落ちる", early > 7.5 and early < 9.5 and absf(_speed() - run) < 0.05, [early, _speed()])
+
+	# 着地の直前にジャンプを押せば、勢いを落とさずに跳び続けられる。
+	await _place(FAR + Vector3(0, 0.05, 30))
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	_player.velocity = Vector3(0, 0, -10)
+	var hops: int = 0
+	var was_rising: bool = false
+	Input.action_press("jump")
+	await physics_frame
+	Input.action_release("jump")
+	for i: int in 4 * Engine.physics_ticks_per_second:
+		var height: float = _player.global_position.y - FAR.y
+		if _player.velocity.y > 0.0:
+			was_rising = true
+		elif was_rising and height < 0.25 and hops < 3:
+			was_rising = false
+			hops += 1
+			Input.action_press("jump")
+			await physics_frame
+			Input.action_release("jump")
+			continue
+		if hops == 3 and was_rising:
+			break
+		await physics_frame
+	_check("着地の直前に押したジャンプで、勢いを落とさず3回跳び続けられる", hops == 3 and _speed() > 9.5, [hops, _speed()])
+	for action: String in ["move_forward", "sprint"]:
+		Input.action_release(action)
+	await _seconds(1.0)
+
+	# 空中で移動キーを押した瞬間、勢いの向きを曲げる。回数には限りがある。
+	var turn: float = _player.settings.tap_strafe_turn
+	await _place(FAR + Vector3(0, 0.05, 0))
+	Input.action_press("jump")
+	await physics_frame
+	Input.action_release("jump")
+	await _seconds(0.1)
+	_player.velocity = Vector3(0, _player.velocity.y, -8)
+	var turns: Array[float] = []
+	var speeds: Array[float] = []
+	for key: String in ["move_right", "move_left", "move_right", "move_left"]:
+		var before: Vector3 = Vector3(_player.velocity.x, 0, _player.velocity.z)
+		Input.action_press(key)
+		await physics_frame
+		Input.action_release(key)
+		var after: Vector3 = Vector3(_player.velocity.x, 0, _player.velocity.z)
+		turns.append(rad_to_deg(absf(before.signed_angle_to(after, Vector3.UP))))
+		speeds.append(after.length() / before.length())
+		await physics_frame
+	_check("空中で横キーを押した瞬間、勢いの向きが大きく曲がり、速さはほぼ残る", not _player.is_on_floor() and absf(turns[0] - turn) < 6.0 and absf(speeds[0] - _player.settings.tap_strafe_speed_keep) < 0.03, [turns, speeds])
+	_check("タップストレイフは1回の空中で決まった回数まで", turns[1] > turn - 6.0 and turns[2] > turn - 6.0 and turns[3] < 10.0, turns)
+	await _seconds(1.0)
+	floor_box.queue_free()
+	await _seconds(0.1)
 
 
 func _test_skills() -> void:
 	var skill_settings: SkillSettings = _player.skill_settings
 	_check("弱点ダメージ増加は、弱点の倍率に重ねて掛ける", is_equal_approx(Skill.weak_point_multiplier(1.5, Skill.Id.WEAK_POINT, skill_settings), 1.5 * skill_settings.weak_point_bonus) and is_equal_approx(Skill.weak_point_multiplier(1.5, Skill.Id.NONE, skill_settings), 1.5), Skill.weak_point_multiplier(1.5, Skill.Id.WEAK_POINT, skill_settings))
-	_check("倒すと回復は、持っているときだけ", Skill.kill_heal(Skill.Id.KILL_HEAL, skill_settings) == skill_settings.kill_heal and Skill.kill_heal(Skill.Id.WALL_JUMP, skill_settings) == 0, "")
-	var along: Vector3 = Skill.wall_jump_velocity(Vector3(-3, 0, -2), Vector3(1, 0, 0), skill_settings)
-	_check("壁ジャンプは、壁へ向かう勢いを消し、壁に沿う勢いは残す", along.is_equal_approx(Vector3(skill_settings.wall_jump_push_speed, 0, -2)), along)
+	_check("倒すと回復は、持っているときだけ", Skill.kill_heal(Skill.Id.KILL_HEAL, skill_settings) == skill_settings.kill_heal and Skill.kill_heal(Skill.Id.NONE, skill_settings) == 0, "")
 
 	var weapon: Weapon = _player.get_node("Camera/Weapon") as Weapon
 	await _place(Vector3(0, 0.05, 6))
@@ -671,7 +733,7 @@ func _test_slide() -> void:
 		await physics_frame
 		ticks += 1
 	var distance: float = start.distance_to(_player.global_position)
-	_check("走りからしゃがむと加速して滑る", started and fastest > config.slide_speed - 0.4, fastest)
+	_check("走りからしゃがむと加速して滑る", started and fastest > config.slide_speed - config.slide_deceleration * 0.1, fastest)
 	_check("滑る距離は 4〜5.5 m", distance > 4.0 and distance < 5.5, distance)
 	await _seconds(0.2)
 	_check("滑り終わるとしゃがみ歩きになる", absf(_speed() - config.crouch_speed) < 0.05, _speed())
@@ -684,7 +746,7 @@ func _test_slide() -> void:
 	var before: float = _speed()
 	Input.action_press("jump")
 	await _seconds(0.3)
-	_check("スライドジャンプで勢いが残る", not _player.is_on_floor() and before > 5.5 and _speed() > before - 0.25, _speed())
+	_check("スライドジャンプで勢いが残る", not _player.is_on_floor() and before > config.sprint_speed and _speed() > before - config.slide_deceleration * 0.06, [before, _speed()])
 	await _seconds(0.45)
 	_check("しゃがんだまま着地すると滑り続ける", _player.is_sliding, _speed())
 
@@ -1160,7 +1222,7 @@ func _test_stage_flow() -> void:
 	_check("時間の表示", ResultScreen.format_time(75.46) == "1:15.4", ResultScreen.format_time(75.46))
 	for locale: String in ["ja", "en"]:
 		TranslationServer.set_locale(locale)
-		for key: String in ["RESULT_DEATH", "RESULT_CLEAR", "RESULT_TIME", "HINT_RETRY", "HINT_AGAIN", "HINT_EXIT_CLOSED", "HINT_DOOR_ENEMIES", "HINT_DOOR_TARGETS", "HINT_JUMP", "HINT_CROUCH", "HINT_SLIDE", "HINT_SHOOT", "HINT_WEAK_POINT", "PAUSE_TITLE", "PAUSE_RESUME", "PAUSE_SETTINGS", "SETTINGS_TITLE", "SETTINGS_MOUSE", "SETTINGS_RESET", "SETTINGS_BACK", "SETTINGS_PRESS", "SETTINGS_WAITING", "SETTINGS_SWAPPED", "MOUSE_BUTTON_1", "MOUSE_BUTTON_2", "MOUSE_BUTTON_3", "MOUSE_BUTTON_8", "MOUSE_BUTTON_9", "HINT_DOOR_SKILL", "SKILL_WALL_JUMP", "SKILL_WALL_JUMP_HINT", "SKILL_WALL_JUMP_GOT", "SKILL_WEAK_POINT", "SKILL_WEAK_POINT_HINT", "SKILL_WEAK_POINT_GOT", "SKILL_KILL_HEAL", "SKILL_KILL_HEAL_HINT", "SKILL_KILL_HEAL_GOT", "TITLE_NAME", "TITLE_SINGLE", "TITLE_VERSUS", "TITLE_QUIT", "PAUSE_QUIT", "VERSUS_YOU", "VERSUS_BOT", "VERSUS_SCORE", "VERSUS_KILLED_BY", "VERSUS_DOWN", "VERSUS_RESPAWN", "VERSUS_YOU_DOWNED", "VERSUS_RESULT", "VERSUS_RANK", "VERSUS_AGAIN", "VERSUS_TO_TITLE"] + UserSettings.ACTIONS.map(func(action: StringName) -> String: return "ACTION_" + String(action).to_upper()):
+		for key: String in ["RESULT_DEATH", "RESULT_CLEAR", "RESULT_TIME", "HINT_RETRY", "HINT_AGAIN", "HINT_EXIT_CLOSED", "HINT_DOOR_ENEMIES", "HINT_DOOR_TARGETS", "HINT_JUMP", "HINT_CROUCH", "HINT_SLIDE", "HINT_SHOOT", "HINT_WEAK_POINT", "PAUSE_TITLE", "PAUSE_RESUME", "PAUSE_SETTINGS", "SETTINGS_TITLE", "SETTINGS_MOUSE", "SETTINGS_RESET", "SETTINGS_BACK", "SETTINGS_PRESS", "SETTINGS_WAITING", "SETTINGS_SWAPPED", "MOUSE_BUTTON_1", "MOUSE_BUTTON_2", "MOUSE_BUTTON_3", "MOUSE_BUTTON_8", "MOUSE_BUTTON_9", "HINT_DOOR_SKILL", "SKILL_WEAK_POINT", "SKILL_WEAK_POINT_HINT", "SKILL_WEAK_POINT_GOT", "SKILL_KILL_HEAL", "SKILL_KILL_HEAL_HINT", "SKILL_KILL_HEAL_GOT", "TITLE_NAME", "TITLE_SINGLE", "TITLE_VERSUS", "TITLE_QUIT", "PAUSE_QUIT", "VERSUS_YOU", "VERSUS_BOT", "VERSUS_SCORE", "VERSUS_KILLED_BY", "VERSUS_DOWN", "VERSUS_RESPAWN", "VERSUS_YOU_DOWNED", "VERSUS_RESULT", "VERSUS_RANK", "VERSUS_AGAIN", "VERSUS_TO_TITLE"] + UserSettings.ACTIONS.map(func(action: StringName) -> String: return "ACTION_" + String(action).to_upper()):
 			if tr(key) == key:
 				_check("翻訳がある", false, [locale, key])
 	current_scene.queue_free()
@@ -1356,7 +1418,7 @@ func _test_stage_01() -> void:
 	var skill_door: StageDoor = stage.get_node("Room6Stage/Door") as StageDoor
 	_check("スキルを選ぶまで、部屋6への扉は閉じている", not skill_door.is_open and hint.text == tr("HINT_DOOR_SKILL"), hint.text)
 	await _walk_to(50.5, -54.5)
-	await _walk_to(45, -54.4)
+	await _walk_to(43.5, -54.4)
 	await _seconds(0.6)
 	_check("台に近づくと、スキルの説明と選ぶキーが出る", hint.text.begins_with(tr("SKILL_WEAK_POINT")) and hint.text.contains("F"), hint.text)
 	await _press_key(KEY_F)

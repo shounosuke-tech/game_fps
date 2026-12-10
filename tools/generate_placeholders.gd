@@ -283,20 +283,6 @@ func _bullet_and_notice() -> void:
 
 ## スキルの台に浮かぶ印。壁ジャンプ、弱点ダメージ増加、倒すと回復。
 func _skills() -> void:
-	var wall: Image = Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
-	_rect(wall, 0, 0, 5, 16, MID)
-	wall.fill_rect(Rect2i(1, 5, 3, 1), DARK)
-	wall.fill_rect(Rect2i(1, 10, 3, 1), DARK)
-	for i: int in 8:
-		wall.fill_rect(Rect2i(5 + i, 12 - i, 3, 3), DARK)
-	for i: int in 8:
-		wall.fill_rect(Rect2i(6 + i, 13 - i, 1, 1), YELLOW)
-		wall.fill_rect(Rect2i(6 + i, 12 - i, 1, 1), YELLOW)
-	wall.fill_rect(Rect2i(9, 2, 6, 2), DARK)
-	wall.fill_rect(Rect2i(13, 2, 2, 6), DARK)
-	wall.fill_rect(Rect2i(10, 2, 4, 1), YELLOW)
-	wall.fill_rect(Rect2i(14, 3, 1, 4), YELLOW)
-	wall.save_png("res://assets/sprites/placeholder_skill_wall_jump.png")
 	var target: Image = Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
 	_disc(target, 7.5, 7.5, 7.5, 7.5, RED)
 	_disc(target, 7.5, 7.5, 4.8, 4.8, CREAM)

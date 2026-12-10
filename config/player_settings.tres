@@ -4,8 +4,8 @@
 
 [resource]
 script = ExtResource("1")
-walk_speed = 3.0
-sprint_speed = 5.0
+walk_speed = 5.0
+sprint_speed = 7.0
 acceleration = 80.0
 deceleration = 100.0
 air_acceleration = 25.0
@@ -20,9 +20,19 @@ crouch_height = 1.1
 crouch_eye_height = 0.95
 crouch_time = 0.15
 air_control_speed = 3.0
-slide_enter_speed = 4.5
-slide_speed = 7.0
-slide_deceleration = 5.0
+overspeed_decay = 8.0
+landing_grace_time = 0.08
+jump_buffer_time = 0.1
+tap_strafe_turn = 45.0
+tap_strafe_speed_keep = 0.95
+tap_strafe_count = 3
+tap_strafe_min_speed = 4.0
+wall_jump_height = 1.0
+wall_jump_push_speed = 5.0
+wall_jump_reach = 0.35
+slide_enter_speed = 6.0
+slide_speed = 9.0
+slide_deceleration = 8.5
 slide_end_speed = 2.0
 slide_turn_rate = 60.0
 slide_boost_cooldown = 2.0

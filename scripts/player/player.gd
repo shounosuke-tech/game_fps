@@ -84,6 +84,14 @@ var _climb_available: bool = true
 var _climb_left: float = 0.0
 ## 最後に蹴った壁の向き。同じ壁は、地面に着くまで続けて蹴れない。
 var _kicked_wall: Vector3 = Vector3.ZERO
+## 先に押したジャンプを、着地まで覚えておく残り時間 (秒)
+var _jump_buffer_left: float = 0.0
+## 着地してからの時間 (秒)。空中では 0
+var _ground_time: float = 0.0
+## この空中で、あと何回タップストレイフを使えるか
+var _tap_strafes_left: int = 0
+## 前の更新の移動の入力。キーを押した瞬間を見分ける
+var _previous_move: Vector2 = Vector2.ZERO
 ## リーンで目が横へずれている量 (m)。右が正。
 var _lean: float = 0.0
 var _previous_lean: float = 0.0
@@ -156,6 +164,9 @@ func _physics_process(delta: float) -> void:
 		input.read_local()
 	var jump_pressed: bool = input.jump_pressed
 	input.jump_pressed = false
+	_jump_buffer_left = settings.jump_buffer_time if jump_pressed else maxf(_jump_buffer_left - delta, 0.0)
+	var fresh_move: bool = _is_fresh_move(input.move)
+	_previous_move = input.move
 	if health <= 0:
 		_process_down(delta)
 		return
@@ -171,7 +182,14 @@ func _physics_process(delta: float) -> void:
 		_climb_available = true
 		is_climbing = false
 		_kicked_wall = Vector3.ZERO
-	var jumping: bool = on_floor and jump_pressed
+		_tap_strafes_left = settings.tap_strafe_count
+		_ground_time += delta
+	else:
+		_ground_time = 0.0
+	# 着地の少し前に押したジャンプも、着地した瞬間に跳ぶ。
+	var jumping: bool = on_floor and _jump_buffer_left > 0.0
+	if jumping:
+		_jump_buffer_left = 0.0
 	var direction: Vector3 = PlayerMotion.wish_direction(move, yaw)
 	var horizontal: Vector3 = Vector3(velocity.x, 0.0, velocity.z)
 	# 跳ぶ瞬間は空中として扱い、地面の減速で勢いを失わないようにする。
@@ -180,16 +198,24 @@ func _physics_process(delta: float) -> void:
 	if is_sliding:
 		horizontal = PlayerMotion.slide_velocity(horizontal, direction, settings, delta)
 	elif grounded:
-		horizontal = PlayerMotion.ground_velocity(horizontal, direction, _target_speed(), settings, delta)
+		# 着地した直後は、走るより速い勢いを落とさない。この間に跳べば勢いをつなげる。
+		var grace: bool = _ground_time <= settings.landing_grace_time and horizontal.length() > settings.sprint_speed
+		if not grace:
+			horizontal = PlayerMotion.ground_velocity(horizontal, direction, _target_speed(), settings, delta)
 	else:
+		# 空中で移動キーを押した瞬間、勢いの向きをその方向へ曲げる (タップストレイフ)。
+		if not on_floor and fresh_move and _tap_strafes_left > 0 and not direction.is_zero_approx() and horizontal.length() >= settings.tap_strafe_min_speed:
+			horizontal = PlayerMotion.tap_strafe_velocity(horizontal, direction, settings)
+			_tap_strafes_left -= 1
 		horizontal = PlayerMotion.air_velocity(horizontal, direction, settings, delta)
 	var wall_jumping: bool = false
-	if not on_floor and jump_pressed and skill == Skill.Id.WALL_JUMP:
+	if not on_floor and jump_pressed:
 		var wall: Vector3 = _kickable_wall()
 		if not wall.is_zero_approx():
 			wall_jumping = true
 			_kicked_wall = wall
-			horizontal = Skill.wall_jump_velocity(horizontal, wall, skill_settings)
+			_jump_buffer_left = 0.0
+			horizontal = PlayerMotion.wall_jump_velocity(horizontal, wall, settings.wall_jump_push_speed)
 	# 空中で前へ進もうとしているときだけ、よじ登りと壁登りを試す。
 	if wall_jumping:
 		is_climbing = false
@@ -208,7 +234,7 @@ func _physics_process(delta: float) -> void:
 	if jumping:
 		velocity.y = PlayerMotion.jump_velocity(settings.jump_height, settings.gravity) - half_gravity
 	elif wall_jumping:
-		velocity.y = PlayerMotion.jump_velocity(skill_settings.wall_jump_height, settings.gravity) - half_gravity
+		velocity.y = PlayerMotion.jump_velocity(settings.wall_jump_height, settings.gravity) - half_gravity
 	elif is_climbing:
 		velocity.y = settings.wall_climb_speed
 	elif not on_floor:
@@ -336,6 +362,10 @@ func respawn(at: Transform3D, reserve: int) -> void:
 	is_climbing = false
 	is_aiming = false
 	aim_amount = 0.0
+	_jump_buffer_left = 0.0
+	_ground_time = 0.0
+	_tap_strafes_left = 0
+	_previous_move = Vector2.ZERO
 	_shape.height = _stand_height
 	_collision.position.y = _stand_height * 0.5
 	_eye_height = _stand_eye_height
@@ -458,7 +488,7 @@ func _kickable_wall() -> Vector3:
 	var hit: KinematicCollision3D = KinematicCollision3D.new()
 	for i: int in 8:
 		var direction: Vector3 = Vector3.FORWARD.rotated(Vector3.UP, yaw + i * TAU / 8.0)
-		if not test_move(global_transform, direction * skill_settings.wall_jump_reach, hit):
+		if not test_move(global_transform, direction * settings.wall_jump_reach, hit):
 			continue
 		if hit.get_angle() <= floor_max_angle:
 			continue
@@ -470,6 +500,13 @@ func _kickable_wall() -> Vector3:
 			best_distance = distance
 			best = normal
 	return best
+
+
+## 移動キーを押した瞬間なら true。止めていた向き、または逆の向きのキーが新しく入った。
+func _is_fresh_move(move: Vector2) -> bool:
+	var fresh_x: bool = absf(move.x) > 0.5 and signf(move.x) != signf(_previous_move.x)
+	var fresh_y: bool = absf(move.y) > 0.5 and signf(move.y) != signf(_previous_move.y)
+	return fresh_x or fresh_y
 
 
 ## 手の届く高さに縁があり、上に立てる空きがあれば、よじ登りを始めて true を返す。

@@ -13,7 +13,6 @@
 [ext_resource type="PackedScene" path="res://scenes/ammo_pickup.tscn" id="ammo"]
 [ext_resource type="PackedScene" path="res://scenes/skill_altar.tscn" id="altar"]
 [ext_resource type="Script" path="res://scripts/skill/skill_choice.gd" id="choice"]
-[ext_resource type="Texture2D" path="res://assets/sprites/placeholder_skill_wall_jump.png" id="icon_wall"]
 [ext_resource type="Texture2D" path="res://assets/sprites/placeholder_skill_weak_point.png" id="icon_weak"]
 [ext_resource type="Texture2D" path="res://assets/sprites/placeholder_skill_kill_heal.png" id="icon_heal"]
 [ext_resource type="AudioStream" path="res://assets/sounds/placeholder_skill_get.wav" id="skill_sound"]
@@ -829,19 +828,14 @@ script = ExtResource("choice")
 [node name="Sound" type="AudioStreamPlayer" parent="Room5Mirrors/SkillChoice"]
 stream = ExtResource("skill_sound")
 
-[node name="WallJump" parent="Room5Mirrors/SkillChoice" instance=ExtResource("altar")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, -53.55)
-skill = 1
-icon = ExtResource("icon_wall")
-
 [node name="WeakPoint" parent="Room5Mirrors/SkillChoice" instance=ExtResource("altar")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 45, 0, -53.55)
-skill = 2
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 43.5, 0, -53.55)
+skill = 1
 icon = ExtResource("icon_weak")
 
 [node name="KillHeal" parent="Room5Mirrors/SkillChoice" instance=ExtResource("altar")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 48, 0, -53.55)
-skill = 3
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 46.5, 0, -53.55)
+skill = 2
 icon = ExtResource("icon_heal")
 
 [node name="Room6Stage" type="Node3D" parent="."]

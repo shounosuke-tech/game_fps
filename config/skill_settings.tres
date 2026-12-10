@@ -4,8 +4,5 @@
 
 [resource]
 script = ExtResource("1")
-wall_jump_height = 1.0
-wall_jump_push_speed = 5.0
-wall_jump_reach = 0.35
 weak_point_bonus = 1.5
 kill_heal = 15
