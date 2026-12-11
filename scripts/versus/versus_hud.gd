@@ -18,6 +18,10 @@ const YELLOW: Color = Color("f2c14e")
 const TEAL: Color = Color("4fb8a8")
 const DARK: Color = Color("0a0a12")
 const NOTICE_TIME: float = 2.5
+## ミニマップを出す所 (画面の左上)
+const MINIMAP_RECT: Rect2 = Rect2(4, 4, 48, 48)
+## 待合室で、マップの小さな絵を出す所 (左上。マップ選びの近くは文字で埋まっているため)
+const LOBBY_PREVIEW_AT: Vector2 = Vector2(6, 6)
 
 var time_label: Label
 var score_label: Label
@@ -29,6 +33,8 @@ var notice_label: Label
 var hint_label: Label
 ## 生き返った直後の守りの残り時間
 var protection_label: Label
+## 左上のミニマップ (自分を真ん中に、向いている向きを上にする)
+var minimap: Minimap
 var result_panel: Control
 ## 通信の待合室と、つながらないときの知らせ
 var lobby_panel: Control
@@ -41,6 +47,9 @@ var character_picker: CharacterPicker
 var map_picker: OptionStepper
 var bots_picker: OptionStepper
 var _options_row: HBoxContainer
+## 待合室の、選んでいるマップの小さな絵
+var map_preview: MapPreview
+var _maps: Array[VersusMapInfo] = []
 var _result_rows: GridContainer
 var _again_button: Button
 var _notice_left: float = 0.0
@@ -53,6 +62,10 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = PauseMenu.make_theme()
 	add_child(root)
+	minimap = Minimap.new()
+	minimap.position = MINIMAP_RECT.position
+	minimap.size = MINIMAP_RECT.size
+	root.add_child(minimap)
 	time_label = _label(root, Rect2(0, 3, 320, 14), HORIZONTAL_ALIGNMENT_CENTER)
 	score_label = _label(root, Rect2(160, 3, 156, 14), HORIZONTAL_ALIGNMENT_RIGHT)
 	down_label = _label(root, Rect2(0, 56, 320, 30), HORIZONTAL_ALIGNMENT_CENTER)
@@ -134,6 +147,7 @@ func show_lobby(text: String, can_start: bool, can_invite: bool = false, can_pic
 	lobby_label.text = text
 	character_picker.visible = can_pick
 	_options_row.visible = can_start
+	map_preview.visible = can_start
 	start_button.visible = can_start
 	invite_button.visible = can_invite
 	lobby_panel.show()
@@ -144,6 +158,12 @@ func show_lobby(text: String, can_start: bool, can_invite: bool = false, can_pic
 ## マップとボットの数の欄に、選べる物と今の値を入れる。
 func setup_match_options(maps: Array[VersusMapInfo], map_index: int, bots: int) -> void:
 	fill_options(map_picker, bots_picker, maps, map_index, bots)
+	_maps = maps
+	_show_map_preview(map_picker.index)
+
+
+func _show_map_preview(index: int) -> void:
+	map_preview.show_map(_maps[index] if index < _maps.size() else null)
 
 
 ## 「マップ ＜ 名前 ＞　ボット ＜ 数 ＞」の行を作る (タイトルの対戦の画面でも使う)。
@@ -248,6 +268,7 @@ func _build_lobby(root: Control) -> Control:
 	bots_picker = _options_row.get_child(1) as OptionStepper
 	map_picker.changed.connect(func(index: int) -> void:
 		UserSettings.set_versus_map(index)
+		_show_map_preview(index)
 		map_changed.emit(index)
 	)
 	bots_picker.changed.connect(func(count: int) -> void:
@@ -256,6 +277,10 @@ func _build_lobby(root: Control) -> Control:
 	)
 	_options_row.hide()
 	page.add_child(_options_row)
+	map_preview = MapPreview.new()
+	map_preview.position = LOBBY_PREVIEW_AT
+	map_preview.hide()
+	panel.add_child(map_preview)
 	var buttons: HBoxContainer = HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 6)

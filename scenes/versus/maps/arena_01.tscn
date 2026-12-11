@@ -12,6 +12,7 @@
 [ext_resource type="Resource" path="res://config/weapons/sniper.tres" id="gun_sniper"]
 [ext_resource type="Resource" path="res://config/weapons/laser.tres" id="gun_laser"]
 [ext_resource type="Resource" path="res://config/weapons/ricochet.tres" id="gun_ricochet"]
+[ext_resource type="Resource" path="res://config/weapons/cutter.tres" id="gun_cutter"]
 
 [sub_resource type="Environment" id="Environment_bkq37"]
 background_mode = 1
@@ -488,6 +489,10 @@ gun = ExtResource("gun_laser")
 [node name="RicochetSW" parent="Guns" instance=ExtResource("gun_pickup")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15, 0, 15)
 gun = ExtResource("gun_ricochet")
+
+[node name="CutterSE" parent="Guns" instance=ExtResource("gun_pickup")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0, 12)
+gun = ExtResource("gun_cutter")
 
 [node name="Decor" type="Node3D" parent="."]
 

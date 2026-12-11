@@ -19,6 +19,8 @@ var shots_fired: int = 0
 var heat: float = 0.0
 ## 熱くなりすぎて、冷めるまで撃てない間 true
 var overheated: bool = false
+## 刃の回る速さ (0〜1)。刃の銃だけが使う。連射の速さが変わる
+var spin: float = 0.0
 
 var _settings: WeaponSettings
 var _cooldown: float = 0.0
@@ -82,6 +84,7 @@ func advance(delta: float, held: bool = false) -> FireResult:
 	# 撃てるまでの残り。連射の間隔が更新の間隔で割り切れなくても速さが変わらないよう、1回分の端数は持ち越す。
 	_cooldown -= delta
 	_advance_heat(delta)
+	_advance_spin(delta, held)
 	# 1発ずつ込める銃は、弾が残っていれば、撃とうとした時点で込めるのをやめる。
 	if _settings.reload_one_by_one and is_reloading() and (_buffer_left >= 0.0 or held) and ammo > 0:
 		reload_left = 0.0
@@ -111,7 +114,7 @@ func advance(delta: float, held: bool = false) -> FireResult:
 			shots_fired += 1
 			# 撃ち続けているときだけ端数を持ち越す。しばらく撃っていなければ持ち越さない。
 			var carry: float = _cooldown if _cooldown > -delta else 0.0
-			_cooldown = carry + 1.0 / _settings.shots_per_second
+			_cooldown = carry + 1.0 / fire_rate()
 			result = FireResult.FIRED
 		else:
 			result = FireResult.EMPTY
@@ -119,8 +122,25 @@ func advance(delta: float, held: bool = false) -> FireResult:
 	return result
 
 
+## 今の1秒間に撃てる数。刃の銃は、刃の速さで変わる。
+func fire_rate() -> float:
+	if not _settings.uses_spin():
+		return _settings.shots_per_second
+	return _settings.shots_per_second * lerpf(_settings.spin_start_rate, 1.0, spin)
+
+
 func get_settings() -> WeaponSettings:
 	return _settings
+
+
+## 押している間は刃を回し、離すと止める。リロード中と弾がないときも止まっていく。
+func _advance_spin(delta: float, held: bool) -> void:
+	if not _settings.uses_spin():
+		return
+	if held and ammo > 0 and not is_reloading():
+		spin = minf(spin + delta / _settings.spin_up_time, 1.0)
+	else:
+		spin = maxf(spin - delta / _settings.spin_down_time, 0.0)
 
 
 ## 熱を冷ます。熱くなりすぎた後は、熱がなくなるまで撃てない。

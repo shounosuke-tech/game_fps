@@ -25,6 +25,10 @@ extends Resource
 @export_group("動く")
 ## 撃ち合うときに保ちたい距離 (m)
 @export_range(1.0, 30.0, 0.5) var fight_distance: float = 9.0
+## 戦う距離の幅 (m)。fight_distance からこれ以上離れたら、近づくか離れる
+@export_range(0.5, 10.0, 0.5) var fight_band: float = 3.0
+## 届く距離の短い銃では、届く距離にこの割合を掛けた距離まで近づく
+@export_range(0.1, 1.0, 0.05) var short_reach_share: float = 0.6
 ## 横歩きの向きを変える間隔 (秒) の最小と最大
 @export_range(0.1, 5.0, 0.1) var strafe_time_min: float = 0.5
 @export_range(0.1, 5.0, 0.1) var strafe_time_max: float = 1.5

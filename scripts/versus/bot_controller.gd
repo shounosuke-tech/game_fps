@@ -78,16 +78,20 @@ func _fight(seen: Player, delta: float) -> void:
 	var wanted: Vector2 = _angles_to(seen.body_center()) + brain.aim_offset
 	_turn_to(wanted, delta)
 	var distance: float = _player.global_position.distance_to(seen.global_position)
+	# 届く距離の短い銃 (回転する刃) では、届く所まで近づく。
+	var reach: float = _player.weapon.settings.max_range
+	var keep: float = minf(settings.fight_distance, reach * settings.short_reach_share)
+	var band: float = minf(settings.fight_band, keep * 0.5)
 	var forward: float = 0.0
-	if distance > settings.fight_distance + 3.0:
+	if distance > keep + band:
 		forward = 1.0
-	elif distance < settings.fight_distance - 3.0:
+	elif distance < keep - band:
 		forward = -1.0
 	input.move = Vector2(brain.strafe, -forward).limit_length(1.0)
 	var tolerance: float = deg_to_rad(settings.fire_tolerance)
 	var off_yaw: float = absf(wrapf(wanted.x - _player.yaw, -PI, PI))
 	var off_pitch: float = absf(wanted.y - _player.pitch)
-	if brain.can_fire() and off_yaw <= tolerance and off_pitch <= tolerance:
+	if brain.can_fire() and off_yaw <= tolerance and off_pitch <= tolerance and distance <= reach:
 		input.shoot_pressed = true
 		# 連射の銃は、狙えている間は押し続ける。
 		input.shoot_held = _player.weapon.settings.automatic

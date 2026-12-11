@@ -39,7 +39,8 @@ static func falloff(settings: WeaponSettings, distance: float) -> float:
 	return lerpf(1.0, settings.falloff_min_multiplier, t)
 
 
-## 跳ね返る弾の道筋。resolve(from, to) は intersect_ray と同じ形の辞書を返す。
+## 跳ね返る弾の道筋。resolve(from, to, bounced) は intersect_ray と同じ形の辞書を返す。
+## bounced は跳ね返った後の区間なら true (撃った本人にも当たり得る)。
 ## 壁に当たると、最大 bounces 回まで跳ね返る。is_body(collider) が true の物 (人や敵) に当たると止まる。
 ## 届く距離 max_range は、跳ね返った後の道のりも含む。
 ## 返すのは区間の配列。区間は {"from", "to", "hit" (何にも当たらなければ空), "distance" (撃った所から to までの道のり)}。
@@ -52,7 +53,7 @@ static func trace(resolve: Callable, from: Vector3, direction: Vector3, max_rang
 		var left: float = max_range - travelled
 		if left <= 0.0:
 			break
-		var hit: Dictionary = resolve.call(start, start + heading * left)
+		var hit: Dictionary = resolve.call(start, start + heading * left, bounce > 0)
 		var end: Vector3 = hit["position"] if not hit.is_empty() else start + heading * left
 		travelled += start.distance_to(end)
 		segments.append({"from": start, "to": end, "hit": hit, "distance": travelled})

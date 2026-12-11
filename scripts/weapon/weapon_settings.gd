@@ -87,7 +87,13 @@ extends Resource
 @export_group("手応え")
 ## 撃ったときに視点が跳ね上がる角度 (度)
 @export_range(0.0, 15.0, 0.1) var recoil_angle: float = 2.5
-## 跳ね上がった視点が戻る時間 (秒)。大きいほどゆっくり戻る
+## 跳ね上がった角度のうち、戻らずに残る割合 (0〜1)。残った分は、自分でマウスを下げて戻す。撃ち続けると照準が上がっていく
+@export_range(0.0, 1.0, 0.05) var recoil_climb: float = 0.0
+## 撃ったときに視点が左右へぶれる最大の角度 (度)。ぶれは戻らない
+@export_range(0.0, 5.0, 0.05) var recoil_side: float = 0.0
+## 左右のぶれの偏り (-1〜1)。正なら右へ、負なら左へ流れやすい
+@export_range(-1.0, 1.0, 0.05) var recoil_side_bias: float = 0.0
+## 跳ね上がった視点の、戻る分が戻る時間 (秒)。大きいほどゆっくり戻る
 @export_range(0.01, 0.5, 0.01) var recoil_recovery_time: float = 0.07
 ## 撃ったときに手元の銃が動く量 (ドット)
 @export_range(0.0, 40.0, 1.0) var gun_kick: float = 14.0
@@ -119,6 +125,18 @@ extends Resource
 @export_group("跳ね返り")
 ## 壁に当たって跳ね返る回数。体に当たると止まる。届く距離 (max_range) は跳ね返った後の道のりも含む
 @export_range(0, 8) var bounces: int = 0
+## 跳ね返った弾が、撃った本人にも当たるなら true
+@export var hits_self_after_bounce: bool = true
+## 壁で跳ね返ったときに、その場所で鳴らす短い音。空なら鳴らさない
+@export var bounce_sound: AudioStream
+
+@export_group("回転する刃")
+## 0 より大きい銃は、押している間に刃が回り始め、この時間 (秒) で最高の速さになる。速さに合わせて連射が速くなる
+@export_range(0.0, 3.0, 0.05) var spin_up_time: float = 0.0
+## 離してから、刃が止まるまでの時間 (秒)
+@export_range(0.05, 3.0, 0.05) var spin_down_time: float = 0.6
+## 刃が止まっているときの連射の速さの割合 (shots_per_second に掛ける)
+@export_range(0.05, 1.0, 0.05) var spin_start_rate: float = 0.25
 
 @export_group("光の筋")
 ## 撃った弾の通り道に光の筋を出すなら true
@@ -132,3 +150,8 @@ extends Resource
 ## 熱で撃てる回数を決める銃 (弾を使わない) なら true。
 func uses_heat() -> bool:
 	return heat_per_shot > 0.0
+
+
+## 刃が回る速さで連射が変わる銃なら true。
+func uses_spin() -> bool:
+	return spin_up_time > 0.0

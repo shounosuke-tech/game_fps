@@ -127,6 +127,7 @@ func _ready() -> void:
 	_hud.character_picker.changed.connect(func(_index: int) -> void: send_character())
 	map_index = _built_in_map_index()
 	_collect_map_guns()
+	_refresh_minimap()
 	_hud.setup_match_options(settings.maps, wanted_map, bot_count)
 	_hud.map_changed.connect(func(index: int) -> void: _lobby_map = index)
 	_hud.bots_changed.connect(func(count: int) -> void: bot_count = count)
@@ -303,7 +304,7 @@ func _add_player(slot: int, owner: int, character_index: int = 0) -> Player:
 			player.weapon.shot_landed.connect(_on_remote_landed.bind(slot))
 	elif mode == Mode.CLIENT and mine:
 		# 他の人への当たりは部屋が決める。手元では壁に当たった跡だけを出す。
-		player.weapon.resolver = func(from: Vector3, to: Vector3) -> Dictionary:
+		player.weapon.resolver = func(from: Vector3, to: Vector3, _include_self: bool) -> Dictionary:
 			return player.weapon.cast(from, to, Player.WORLD_MASK)
 	return player
 
@@ -479,6 +480,13 @@ func load_map(index: int) -> void:
 	_world.move_child(map, 0)
 	map_index = index
 	_collect_map_guns()
+	_refresh_minimap()
+
+
+## ミニマップに、今のマップの形を渡す。
+func _refresh_minimap() -> void:
+	var map: Node = _world.get_node_or_null("Map")
+	_hud.minimap.layout = MapLayout.from_scene(map) if map else null
 
 
 ## 場面に最初から置いてあるマップが、マップの一覧の何番目か。一覧になければ -1。
@@ -655,6 +663,7 @@ func _on_pushed(target: Player, push: Vector3) -> void:
 
 
 func _update_hud() -> void:
+	_hud.minimap.player = local_player
 	if local_player == null:
 		_hud.show_status(rules.time_left, 0, 1)
 		_hud.show_hint("")
@@ -885,7 +894,7 @@ func _send_snapshot(now: float) -> void:
 
 
 ## 参加者の弾の当たりを決める。壁は今の世界で、体は撃った人の画面に映っていた時刻の位置で調べる。
-func _resolve_shot(from: Vector3, to: Vector3, slot: int) -> Dictionary:
+func _resolve_shot(from: Vector3, to: Vector3, include_self: bool, slot: int) -> Dictionary:
 	var shooter: Player = players[slot]
 	var hit: Dictionary = shooter.weapon.cast(from, to, Player.WORLD_MASK)
 	var direction: Vector3 = from.direction_to(to)
@@ -895,9 +904,10 @@ func _resolve_shot(from: Vector3, to: Vector3, slot: int) -> Dictionary:
 	var target: int = -1
 	var weak: bool = false
 	for other: int in players.size():
-		if other == slot or players[other].health <= 0:
+		if (other == slot and not include_self) or players[other].health <= 0:
 			continue
-		var pose: PoseHistory.Pose = _histories[other].sample(time)
+		# 跳ね返って自分に当たる弾は、巻き戻さず今の自分の体で調べる。
+		var pose: PoseHistory.Pose = _histories[other].latest() if other == slot else _histories[other].sample(time)
 		if pose == null or pose.life != _lives[other]:
 			continue
 		var result: Array = LagCompensation.hit_body(from, direction, limit, pose)

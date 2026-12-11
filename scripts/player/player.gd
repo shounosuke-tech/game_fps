@@ -292,9 +292,14 @@ func look(mouse_delta: Vector2) -> void:
 	pitch = clampf(pitch - mouse_delta.y * radians_per_count, -limit, limit)
 
 
-## 視点を上へ跳ね上げる。recovery_time が大きいほどゆっくり戻る。
-func add_recoil(degrees: float, recovery_time: float) -> void:
-	_recoil += deg_to_rad(degrees)
+## 撃った反動。視点を degrees 度跳ね上げ、そのうち climb の割合は戻さずに向きそのものを上げる (自分でマウスを下げて戻す)。
+## 残りは recovery_time で戻る。side 度だけ左右にも向きを変える (正なら右。戻らない)。
+func add_recoil(degrees: float, recovery_time: float, climb: float = 0.0, side: float = 0.0) -> void:
+	var kick: float = deg_to_rad(degrees)
+	var limit: float = deg_to_rad(settings.max_pitch)
+	pitch = clampf(pitch + kick * climb, -limit, limit)
+	yaw = wrapf(yaw - deg_to_rad(side), -PI, PI)
+	_recoil += kick * (1.0 - climb)
 	_recoil_recovery_time = recovery_time
 
 

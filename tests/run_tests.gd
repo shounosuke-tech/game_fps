@@ -68,6 +68,11 @@ func _run() -> void:
 	_test_heat_state()
 	_test_bounce_trace()
 	await _test_future_guns()
+	_test_spin_state()
+	_test_map_layout()
+	await _test_recoil()
+	await _test_bounce_self()
+	await _test_minimap()
 	await _test_gun_view()
 	_test_body_pose()
 	await _test_versus_model()
@@ -767,7 +772,8 @@ func _test_shooting() -> void:
 	_check("反動で視点が跳ね上がる", highest > pitch_before + deg_to_rad(1.0), rad_to_deg(highest - pitch_before))
 	await _seconds(0.6)
 	var left: float = rad_to_deg(camera.global_rotation.x - pitch_before)
-	_check("視点が元に戻る", absf(left) < 0.05, left)
+	var kept: float = weapon.settings.recoil_angle * weapon.settings.recoil_climb
+	_check("視点は、戻る分だけ戻り、残りの分 (自分で戻す) だけ上がったまま", absf(left - kept) < 0.05, [left, kept])
 	for i: int in 2:
 		_click()
 		await _seconds(0.5)
@@ -2542,6 +2548,23 @@ func _test_versus_maps() -> void:
 		for gun: GunPickup in main._guns.values():
 			guns_ok = guns_ok and map.is_ancestor_of(gun)
 		_check("%s: 復活地点は16か所、床の銃はそのマップのもの" % info.name_key, spawns == 16 and guns_ok, [spawns, main._guns.size()])
+		var layout: MapLayout = main._hud.minimap.layout
+		var on_floor: bool = layout != null
+		var wrong: Array = []
+		var placed: Array[Node3D] = []
+		for marker: Node in get_nodes_in_group("spawn_points"):
+			if map.is_ancestor_of(marker):
+				placed.append(marker as Node3D)
+		for gun: GunPickup in main._guns.values():
+			placed.append(gun)
+		for node: Node3D in placed:
+			var spot: Vector3 = node.global_position
+			if layout and layout.cell_kind(layout.cell_of(Vector2(spot.x, spot.z)), spot.y) != MapLayout.Cell.FLOOR:
+				on_floor = false
+				wrong.append(node.name)
+		_check("%s: ミニマップの形で、復活地点と床の銃は床の上にある" % info.name_key, on_floor, wrong)
+		var preview: Vector2 = MapPreview.overview_texture(info).get_size()
+		_check("%s: マップ選びの絵は欄に収まる" % info.name_key, preview.x <= MapPreview.SIZE.x and preview.y <= MapPreview.SIZE.y and preview.x >= 30.0, preview)
 		var starts: Array[Vector3] = []
 		for player: Player in main.players:
 			starts.append(player.global_position)
@@ -2599,7 +2622,7 @@ func _test_bounce_trace() -> void:
 	# x = 3 の壁だけがある世界。体は z < -1 の所に立っている (x = 0 の線)。
 	var body: Object = RefCounted.new()
 	var wall: Object = RefCounted.new()
-	var resolve: Callable = func(from: Vector3, to: Vector3) -> Dictionary:
+	var resolve: Callable = func(from: Vector3, to: Vector3, _bounced: bool) -> Dictionary:
 		var direction: Vector3 = to - from
 		if from.x < 2.99 and to.x >= 3.0:
 			var t: float = (3.0 - from.x) / direction.x
@@ -2696,3 +2719,146 @@ func _test_backdrop_neon() -> void:
 	for i: int in 40:
 		changed = changed or TitleBackdrop.window_on(5, i * 3.0) != TitleBackdrop.window_on(5, 0.0)
 	_check("背景の窓は、時間で点いたり消えたりする", changed and TitleBackdrop.neon_on(3, 1.0) == TitleBackdrop.neon_on(3, 1.0), changed)
+
+
+## 回転する刃の銃: 押し続けると刃が回り、連射が速くなる。離すと止まる。
+func _test_spin_state() -> void:
+	var cutter: WeaponSettings = load("res://config/weapons/cutter.tres") as WeaponSettings
+	var state: WeaponState = WeaponState.new(cutter)
+	state.reserve = 999
+	var step: float = 1.0 / 60.0
+	var early: int = 0
+	var late: int = 0
+	for tick: int in 120:
+		if state.advance(step, true) == WeaponState.FireResult.FIRED:
+			if tick < 30:
+				early += 1
+			elif tick >= 90:
+				late += 1
+	_check("刃の銃: 回り始めは遅く、回りきると速く撃てる", early * 2 <= late and is_equal_approx(state.spin, 1.0), [early, late, state.spin])
+	_check("刃の銃: 回りきった速さは、決めた連射の速さ", absf(late - cutter.shots_per_second * 0.5) <= 1.0, late)
+	for tick: int in ceili(cutter.spin_down_time * 60.0) + 1:
+		state.advance(step, false)
+	_check("刃の銃: 離すと刃が止まる", is_zero_approx(state.spin), state.spin)
+	var handgun: WeaponState = WeaponState.new(load("res://config/weapons/handgun.tres") as WeaponSettings)
+	_check("刃のない銃は、連射の速さが変わらない", is_equal_approx(handgun.fire_rate(), 5.0), handgun.fire_rate())
+
+
+## マップを上から見た形: 床、低い物、壁を、足の高さから見て分ける。
+func _test_map_layout() -> void:
+	var map: Node3D = Node3D.new()
+	var parts: Array[Array] = [
+		[Vector3(0, -0.25, 0), Vector3(10, 0.5, 10)],
+		[Vector3(3, 1.5, 0), Vector3(1, 3, 10)],
+		[Vector3(-2, 0.2, 0), Vector3(1, 0.4, 1)],
+	]
+	var group: Node3D = Node3D.new()
+	group.position = Vector3(0, 0, 1)
+	map.add_child(group)
+	for part: Array in parts:
+		var box: CSGBox3D = CSGBox3D.new()
+		box.position = part[0] - group.position
+		box.size = part[1]
+		box.use_collision = true
+		group.add_child(box)
+	var ghost: CSGBox3D = CSGBox3D.new()
+	ghost.position = Vector3(-4, 1, -4)
+	ghost.size = Vector3(1, 2, 1)
+	map.add_child(ghost)
+	var layout: MapLayout = MapLayout.from_scene(map)
+	var at: Callable = func(x: float, z: float) -> Vector2i: return layout.cell_of(Vector2(x, z))
+	_check("上から見た形: 床、壁、低い物を分ける", layout.cell_kind(at.call(0.2, 0.2), 0.0) == MapLayout.Cell.FLOOR and layout.cell_kind(at.call(3.0, 0.2), 0.0) == MapLayout.Cell.WALL and layout.cell_kind(at.call(-2.0, 0.2), 0.0) == MapLayout.Cell.LOW, [layout.cell_kind(at.call(0.2, 0.2), 0.0), layout.cell_kind(at.call(3.0, 0.2), 0.0), layout.cell_kind(at.call(-2.0, 0.2), 0.0)])
+	_check("上から見た形: 当たりのない物は描かない", layout.cell_kind(at.call(-4.0, -4.0), 0.0) == MapLayout.Cell.FLOOR, layout.cell_kind(at.call(-4.0, -4.0), 0.0))
+	_check("上から見た形: 壁の上に立つと、壁の上が床で、下の床は下の階", layout.cell_kind(at.call(3.0, 0.2), 3.0) == MapLayout.Cell.FLOOR and layout.cell_kind(at.call(0.2, 0.2), 3.0) == MapLayout.Cell.EMPTY, layout.cell_kind(at.call(0.2, 0.2), 3.0))
+	var picture: Image = layout.overview()
+	var wall_pixel: Vector2i = at.call(3.0, 0.2)
+	_check("全体の絵: 10m 四方を 0.5m のます目で描き、高い物ほど明るい", picture.get_size() == Vector2i(20, 20) and picture.get_pixelv(wall_pixel).is_equal_approx(MapLayout.COLOR_MID) and picture.get_pixelv(at.call(0.2, 0.2)).is_equal_approx(MapLayout.COLOR_FLOOR), [picture.get_size(), picture.get_pixelv(wall_pixel)])
+	map.free()
+
+
+## 反動: 撃ち続けると照準が上がり、左右にもぶれる。跳ね上がった分の一部は戻る。
+func _test_recoil() -> void:
+	await _place(Vector3(4, 0.05, 8))
+	var me: Player = _spawn_versus(Vector3(-4, 0.05, 8), false)
+	await _seconds(0.3)
+	var rifle: WeaponSettings = load("res://config/weapons/rifle.tres") as WeaponSettings
+	me.weapon.take(rifle, 60)
+	await _seconds(rifle.draw_time + 0.1)
+	me.pitch = 0.0
+	me.yaw = 0.0
+	var before: int = me.weapon.state.shots_fired
+	me.input.shoot_held = true
+	await _seconds(0.8)
+	me.input.shoot_held = false
+	var shots: int = me.weapon.state.shots_fired - before
+	var expected: float = deg_to_rad(rifle.recoil_angle * rifle.recoil_climb) * shots
+	_check("反動: 撃ち続けると、戻らない分だけ照準が上がっていく", shots >= 6 and absf(me.pitch - expected) < 0.001, [shots, rad_to_deg(me.pitch), rad_to_deg(expected)])
+	_check("反動: 左右にもぶれる", not is_zero_approx(me.yaw), me.yaw)
+	await _seconds(1.0)
+	_check("反動: 跳ね上がった分のうち、戻る分は戻る", absf(me.aim_pitch() - me.pitch) < 0.001, rad_to_deg(me.aim_pitch() - me.pitch))
+	var right: float = 0.0
+	for shot: int in 200:
+		right += Weapon.recoil_side(rifle, shot)
+	_check("反動: 左右のぶれは撃った数で決まり、偏りの向きへ流れる", Weapon.recoil_side(rifle, 7) == Weapon.recoil_side(rifle, 7) and right > 0.0, right)
+	me.queue_free()
+	await _seconds(0.1)
+
+
+## 跳ね返る弾は撃った本人にも当たる。跳ね返った所で音が鳴る。
+func _test_bounce_self() -> void:
+	var wall: StaticBody3D = StaticBody3D.new()
+	var shape: CollisionShape3D = CollisionShape3D.new()
+	var box: BoxShape3D = BoxShape3D.new()
+	box.size = Vector3(4, 4, 0.4)
+	shape.shape = box
+	wall.add_child(shape)
+	wall.position = Vector3(-4, 2, 5)
+	root.add_child(wall)
+	var me: Player = _spawn_versus(Vector3(-4, 0.05, 8), false)
+	await _seconds(0.3)
+	var ricochet: WeaponSettings = load("res://config/weapons/ricochet.tres") as WeaponSettings
+	me.weapon.take(ricochet, 12)
+	await _seconds(ricochet.draw_time + 0.1)
+	me.protected_left = 0.0
+	me.yaw = 0.0
+	me.pitch = 0.0
+	var landed: Array = []
+	me.weapon.shot_landed.connect(func(damaged: bool, _downed: bool, _weak: bool) -> void: landed.append(damaged))
+	me.input.shoot_pressed = true
+	await _seconds(0.05)
+	var sounds: int = 0
+	for node: Node in me.weapon.get_children():
+		var player: AudioStreamPlayer3D = node as AudioStreamPlayer3D
+		sounds += 1 if player and player.stream == ricochet.bounce_sound else 0
+	_check("跳ね返る弾: 壁で跳ね返って、撃った本人に当たる", me.health < me.max_health, me.health)
+	_check("跳ね返る弾: 自分に当たったときは、当てた印を出さない", landed == [false], landed)
+	_check("跳ね返る弾: 跳ね返った所で音が鳴る", sounds == 1, sounds)
+	for node: Node in [me, wall]:
+		node.queue_free()
+	await _seconds(0.1)
+
+
+## ミニマップ: 自分が真ん中、向いている向きが上、右が右。
+func _test_minimap() -> void:
+	var me: Player = _spawn_versus(Vector3(-4, 0.05, 8), false)
+	await _seconds(0.2)
+	var minimap: Minimap = Minimap.new()
+	minimap.size = Vector2(48, 48)
+	minimap.player = me
+	root.add_child(minimap)
+	var ok: bool = true
+	var seen: Array = []
+	for yaw: float in [0.0, 1.0, -2.0, 3.0]:
+		me.yaw = yaw
+		var here: Vector3 = me.global_position
+		var ahead: Vector3 = here + Vector3.FORWARD.rotated(Vector3.UP, yaw) * 5.0
+		var right: Vector3 = here + Vector3.RIGHT.rotated(Vector3.UP, yaw) * 5.0
+		var center: Vector2 = minimap.to_map(Vector2(here.x, here.z))
+		var up: Vector2 = minimap.to_map(Vector2(ahead.x, ahead.z))
+		var side: Vector2 = minimap.to_map(Vector2(right.x, right.z))
+		seen.append([center, up, side])
+		ok = ok and center.is_equal_approx(Vector2(24, 24)) and up.is_equal_approx(Vector2(24, 14)) and side.is_equal_approx(Vector2(34, 24))
+	_check("ミニマップ: 自分が真ん中で、前が上、右が右", ok, seen)
+	for node: Node in [me, minimap]:
+		node.queue_free()
+	await _seconds(0.1)

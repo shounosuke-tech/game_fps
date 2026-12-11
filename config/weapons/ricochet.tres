@@ -7,6 +7,7 @@
 [ext_resource type="AudioStream" path="res://assets/sounds/guns/shoot_ricochet.wav" id="shoot"]
 [ext_resource type="AudioStream" path="res://assets/sounds/guns/mag_out.wav" id="mag_out"]
 [ext_resource type="AudioStream" path="res://assets/sounds/guns/mag_in.wav" id="mag_in"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/bounce.wav" id="bounce"]
 
 [resource]
 script = ExtResource("1")
@@ -35,12 +36,17 @@ draw_time = 0.4
 hip_spread = 1.0
 ads_spread = 0.3
 recoil_angle = 3.0
+recoil_climb = 0.3
+recoil_side = 0.5
+recoil_side_bias = 0.0
 recoil_recovery_time = 0.12
 gun_kick = 12.0
 ads_zoom = 1.5
 ads_time = 0.13
 ads_recoil_multiplier = 0.5
 bounces = 3
+hits_self_after_bounce = true
+bounce_sound = ExtResource("bounce")
 show_beam = true
 beam_color = Color(0.941, 0.353, 0.816, 1)
 beam_width = 0.05

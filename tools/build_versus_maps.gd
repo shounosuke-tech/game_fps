@@ -15,6 +15,7 @@ const SHOTGUN: Resource = preload("res://config/weapons/shotgun.tres")
 const SNIPER: Resource = preload("res://config/weapons/sniper.tres")
 const LASER: Resource = preload("res://config/weapons/laser.tres")
 const RICOCHET: Resource = preload("res://config/weapons/ricochet.tres")
+const CUTTER: Resource = preload("res://config/weapons/cutter.tres")
 
 var _root: Node3D
 var _materials: Dictionary[String, Material] = {}
@@ -91,6 +92,7 @@ func _alley() -> void:
 		["RicochetNorth", RICOCHET, Vector3(-4, 0, -20)],
 		["RicochetSouth", RICOCHET, Vector3(4, 0, 18)],
 		["LaserWest", LASER, Vector3(-20, 0, 12)],
+		["CutterEast", CUTTER, Vector3(12, 0, -12)],
 	])
 
 
@@ -160,6 +162,7 @@ func _rooftop() -> void:
 		["ShotgunStairwell", SHOTGUN, Vector3(0, 2.6, 0)],
 		["LaserSouth", LASER, Vector3(-10, 0, 10)],
 		["RicochetNorthEast", RICOCHET, Vector3(16, 0, -9)],
+		["CutterWest", CUTTER, Vector3(-6, 0, -3)],
 	])
 
 

@@ -11,6 +11,8 @@ const BUTTON_WIDTH: int = 140
 const LOGO: Texture2D = preload("res://assets/sprites/logo.png")
 ## 対戦の選択画面で、背景を暗く塗る範囲
 const VERSUS_COVER: Rect2i = Rect2i(36, 0, 248, 180)
+## 対戦の選択画面で、マップの小さな絵を出す所 (マップ選びの右下、ボタンの右)
+const MAP_PREVIEW_AT: Vector2 = Vector2(234, 88)
 
 var single_button: Button
 var versus_button: Button
@@ -25,6 +27,8 @@ var character_picker: CharacterPicker
 ## 対戦のマップとボットの数
 var map_picker: OptionStepper
 var bots_picker: OptionStepper
+## 選んでいるマップを上から見た小さな絵
+var map_preview: MapPreview
 ## 背景の裏街
 var backdrop: TitleBackdrop
 var _main_page: VBoxContainer
@@ -111,6 +115,12 @@ func _build_versus_page() -> void:
 	bots_picker = options.get_child(1) as OptionStepper
 	VersusHud.fill_options(map_picker, bots_picker, versus.maps, UserSettings.versus_map, UserSettings.versus_bots)
 	map_picker.changed.connect(UserSettings.set_versus_map)
+	map_preview = MapPreview.new()
+	map_preview.position = MAP_PREVIEW_AT
+	map_preview.hide()
+	add_child(map_preview)
+	map_preview.show_map(versus.maps[map_picker.index] if not versus.maps.is_empty() else null)
+	map_picker.changed.connect(func(index: int) -> void: map_preview.show_map(versus.maps[index]))
 	bots_picker.changed.connect(UserSettings.set_versus_bots)
 	page.add_child(options)
 	bots_button = _button(page, "TITLE_WITH_BOTS")
@@ -143,6 +153,7 @@ func _show_versus(show: bool) -> void:
 	backdrop.cover = VERSUS_COVER if show else Rect2i()
 	_main_page.visible = not show
 	_versus_page.visible = show
+	map_preview.visible = show
 	if show:
 		bots_button.grab_focus.call_deferred()
 	else:

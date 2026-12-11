@@ -53,6 +53,10 @@ const MIRROR: Transform2D = Transform2D(Vector2(-1, 0), Vector2(0, 1), Vector2(3
 const MUZZLE_AHEAD: float = 0.45
 const MUZZLE_SIDE: float = 0.12
 const MUZZLE_DROP: float = 0.12
+## 跳ね返りの音が聞こえる広さ (AudioStreamPlayer3D の unit_size)
+const BOUNCE_SOUND_SIZE: float = 6.0
+## 反動の左右のぶれの乱数の種に使う粒の番号 (散弾の粒と重ならない数)
+const RECOIL_SEED: int = 63
 
 ## 最初に持つ銃。生き返ったときも、この銃だけを持つ
 @export var start_settings: WeaponSettings
@@ -79,7 +83,8 @@ var holstered: bool:
 var equipped: bool = true
 ## 弾の当たり先を決める処理。空なら、今の物理の世界へ光線を飛ばす。
 ## 通信では、部屋が撃った人の画面に合わせて巻き戻して決めたり、参加者の画面では壁だけに当てたりする。
-## 受け取るのは (撃つ位置, 届く先)、返すのは intersect_ray と同じ形の辞書。
+## 受け取るのは (撃つ位置, 届く先, 撃った本人にも当てるか)、返すのは intersect_ray と同じ形の辞書。
+## 本人にも当てるのは、跳ね返った後の区間だけ (跳ね返る銃)。
 var resolver: Callable = Callable()
 ## 最後に振った素手の技
 var last_melee: Melee = Melee.NONE
@@ -426,8 +431,9 @@ func _fire() -> void:
 	var touched: bool = false
 	for pellet: int in settings.pellets:
 		var direction: Vector3 = Ballistics.spread_direction(aim, spread, Ballistics.seed_for(state.shots_fired, pellet))
-		var path: Array[Dictionary] = Ballistics.trace(_resolve, from, direction, settings.max_range, settings.bounces, _is_body)
+		var path: Array[Dictionary] = Ballistics.trace(_resolve_bounced, from, direction, settings.max_range, settings.bounces, _is_body)
 		_show_beam(path)
+		_play_bounces(path)
 		for segment: Dictionary in path:
 			var hit: Dictionary = segment["hit"]
 			if hit.is_empty():
@@ -453,18 +459,35 @@ func _fire() -> void:
 	_kick = settings.gun_kick * steady
 	_flash_left = FLASH_TIME
 	_flash.rotation = (randi() % 4) * PI / 2.0
-	_player.add_recoil(settings.recoil_angle * steady, settings.recoil_recovery_time)
+	_player.add_recoil(settings.recoil_angle * steady, settings.recoil_recovery_time, settings.recoil_climb, recoil_side(settings, state.shots_fired) * steady)
 	if touched:
 		_feedback(damaged, downed, weak)
 
 
-func _resolve(from: Vector3, to: Vector3) -> Dictionary:
-	return resolver.call(from, to) if resolver.is_valid() else cast(from, to, 0b11)
+## shot 発目の反動の左右のぶれ (度、正なら右)。撃った数から決まる乱数で決める。
+static func recoil_side(gun: WeaponSettings, shot: int) -> float:
+	if gun.recoil_side <= 0.0:
+		return 0.0
+	var random: RandomNumberGenerator = RandomNumberGenerator.new()
+	random.seed = Ballistics.seed_for(shot, RECOIL_SEED)
+	return clampf(gun.recoil_side_bias + random.randf_range(-1.0, 1.0), -1.0, 1.0) * gun.recoil_side
 
 
-## 今の物理の世界で、from から to へ光線を飛ばす。自分の体には当たらない。
-func cast(from: Vector3, to: Vector3, mask: int) -> Dictionary:
-	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from, to, mask, _player.own_rids())
+func _resolve(from: Vector3, to: Vector3, include_self: bool = false) -> Dictionary:
+	return resolver.call(from, to, include_self) if resolver.is_valid() else cast(from, to, 0b11, include_self)
+
+
+## 跳ね返る弾の1区間。跳ね返った後は、設定によって撃った本人にも当てる。
+func _resolve_bounced(from: Vector3, to: Vector3, bounced: bool) -> Dictionary:
+	return _resolve(from, to, bounced and settings.hits_self_after_bounce)
+
+
+## 今の物理の世界で、from から to へ光線を飛ばす。include_self が false なら自分の体には当たらない。
+func cast(from: Vector3, to: Vector3, mask: int, include_self: bool = false) -> Dictionary:
+	var exclude: Array[RID] = []
+	if not include_self:
+		exclude = _player.own_rids()
+	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from, to, mask, exclude)
 	query.collide_with_areas = true
 	return get_world_3d().direct_space_state.intersect_ray(query)
 
@@ -481,10 +504,11 @@ func show_remote_fire(gun: WeaponSettings, melee: Melee = Melee.NONE) -> void:
 	_flash_left = FLASH_TIME
 	if gun.show_beam:
 		# 撃った人の向きで、壁だけに当てて跳ね返りを計算し、筋を見せる (散り方は省く)。
-		var cast_world: Callable = func(from: Vector3, to: Vector3) -> Dictionary:
+		var cast_world: Callable = func(from: Vector3, to: Vector3, _bounced: bool) -> Dictionary:
 			return cast(from, to, Player.WORLD_MASK)
 		var path: Array[Dictionary] = Ballistics.trace(cast_world, _player.eye_position(), _player.aim_direction(), gun.max_range, gun.bounces, _is_body)
 		_show_beam(path, gun)
+		_play_bounces(path, gun)
 
 
 ## 通信: 部屋が「当たった」と知らせてきたとき、当たった音と照準の印を出す。
@@ -520,7 +544,8 @@ func _land(hit: Dictionary, distance: float) -> Array[bool]:
 				settings.weak_point_multiplier, _player.skill, _player.skill_settings
 			)
 		downed = collider.call("take_damage", maxi(roundi(settings.damage * multiplier), 1), _player)
-	if downed:
+	var own: bool = _player_of(collider) == _player
+	if downed and not own:
 		_player.heal(Skill.kill_heal(_player.skill, _player.skill_settings))
 	var impact: Impact = IMPACT_SCENE.instantiate() as Impact
 	add_child(impact)
@@ -528,6 +553,9 @@ func _land(hit: Dictionary, distance: float) -> Array[bool]:
 	if damaged:
 		tint = WEAK_COLOR if weak else DAMAGED_COLOR
 	impact.start(hit["position"], hit["normal"], tint)
+	# 跳ね返った弾が自分に当たったときは、当てた印や音を出さない (痛い音だけ)。
+	if own:
+		return [false, false, false]
 	return [damaged, downed, weak]
 
 
@@ -592,6 +620,24 @@ func _player_of(collider: Object) -> Player:
 ## 弾が当たると止まる物 (人や敵の体)。壁なら跳ね返る。
 func _is_body(collider: Object) -> bool:
 	return _player_of(collider) != null or collider.has_method("take_damage")
+
+
+## 跳ね返った所で、跳ね返りの音を鳴らす (音のある銃だけ)。最後の区間の先では跳ね返らない。
+func _play_bounces(path: Array[Dictionary], gun: WeaponSettings = null) -> void:
+	if gun == null:
+		gun = settings
+	if gun.bounce_sound == null:
+		return
+	for index: int in path.size() - 1:
+		var sound: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
+		sound.top_level = true
+		sound.stream = gun.bounce_sound
+		sound.bus = &"SFX"
+		sound.unit_size = BOUNCE_SOUND_SIZE
+		add_child(sound)
+		sound.global_position = path[index]["to"]
+		sound.finished.connect(sound.queue_free)
+		sound.play()
 
 
 ## 弾の通り道に光の筋を出す (光の筋を出す銃だけ)。最初の区間は、目ではなく銃口のあたりから出す。

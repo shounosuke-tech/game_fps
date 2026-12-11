@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="WeaponSettings" format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon/weapon_settings.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/cutter_view.png" id="view"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/cutter_ads.png" id="ads"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/cutter_world.png" id="world"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/shoot_cutter.wav" id="shoot"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/mag_out.wav" id="mag_out"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/mag_in.wav" id="mag_in"]
+
+[resource]
+script = ExtResource("1")
+name_key = "WEAPON_CUTTER"
+view_texture = ExtResource("view")
+view_frames = 5
+ads_texture = ExtResource("ads")
+muzzle_point = Vector2(171, 121)
+ads_muzzle_point = Vector2(160, 126)
+eject_point = Vector2(203, 110)
+world_texture = ExtResource("world")
+shoot_sound = ExtResource("shoot")
+mag_out_sound = ExtResource("mag_out")
+mag_in_sound = ExtResource("mag_in")
+damage = 12
+weak_point_multiplier = 1.2
+shots_per_second = 16.0
+magazine_size = 60
+start_reserve = 60
+max_reserve = 120
+pickup_ammo = 20
+reload_time = 2.6
+max_range = 5.0
+fire_buffer_time = 0.12
+automatic = true
+draw_time = 0.5
+hip_spread = 2.5
+ads_spread = 1.5
+recoil_angle = 0.4
+recoil_climb = 0.3
+recoil_side = 0.6
+recoil_side_bias = 0.0
+recoil_recovery_time = 0.06
+gun_kick = 4.0
+ads_zoom = 1.2
+ads_time = 0.15
+ads_recoil_multiplier = 0.7
+spin_up_time = 0.8
+spin_down_time = 0.6
+spin_start_rate = 0.25

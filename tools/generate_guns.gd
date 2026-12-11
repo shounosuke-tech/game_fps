@@ -27,7 +27,7 @@ const NEAR: float = 0.09
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(DIR)
-	for gun: String in ["handgun", "smg", "rifle", "shotgun", "sniper", "laser", "ricochet"]:
+	for gun: String in ["handgun", "smg", "rifle", "shotgun", "sniper", "laser", "ricochet", "cutter"]:
 		_make_gun(gun)
 	_make_fists()
 	_make_casings()
@@ -55,6 +55,8 @@ func _hip(gun: String) -> Array:
 			return [Vector3(0.115, -0.14, -0.32), Vector3(6, 2, -7)]
 		"ricochet":
 			return [Vector3(0.105, -0.135, -0.28), Vector3(7, 2, -7)]
+		"cutter":
+			return [Vector3(0.11, -0.13, -0.29), Vector3(7, 2, -7)]
 	return []
 
 
@@ -81,6 +83,8 @@ func _ads(gun: String) -> Array:
 			return [0.093, 0.12]
 		"ricochet":
 			return [0.092, 0.12]
+		"cutter":
+			return [0.092, 0.12]
 	return []
 
 
@@ -101,6 +105,8 @@ func _points(gun: String) -> Array:
 			return [Vector3(0.5, 0.035, 0), Vector3(0.1, 0.05, 0.02)]
 		"ricochet":
 			return [Vector3(0.33, 0.035, 0), Vector3(0.1, 0.07, 0.025)]
+		"cutter":
+			return [Vector3(0.39, -0.05, 0), Vector3(0.1, 0.07, 0.025)]
 	return []
 
 
@@ -159,6 +165,8 @@ func _build(gun: String, frame: String, hands: bool) -> GunModel:
 			return _laser(frame, hands)
 		"ricochet":
 			return _ricochet(frame, hands)
+		"cutter":
+			return _cutter(frame, hands)
 	return GunModel.new()
 
 
@@ -500,6 +508,60 @@ func _ricochet(frame: String, hands: bool) -> GunModel:
 	return m
 
 
+## 未来の銃: 回転する刃。銃身の下に、歯の付いた丸い刃を2枚重ねる。撃った絵では歯を半分ずらし、交互に見せて回って見せる。
+func _cutter(frame: String, hands: bool) -> GunModel:
+	var m: GunModel = GunModel.new()
+	m.box("metal", Vector3(0.07, 0.035, 0), Vector3(0.24, 0.07, 0.05))
+	m.box("black", Vector3(0.06, 0.075, 0), Vector3(0.18, 0.012, 0.036))
+	m.box("glow_red", Vector3(0.12, 0.035, 0.026), Vector3(0.1, 0.008, 0.002))
+	# 照準: 後ろの切り欠きと、先が光る前の柱
+	for side: float in [-1.0, 1.0]:
+		m.box("silver", Vector3(-0.03, 0.09, side * 0.009), Vector3(0.014, 0.02, 0.008))
+	m.box("silver", Vector3(0.17, 0.087, 0), Vector3(0.012, 0.014, 0.006))
+	m.box("glow_red", Vector3(0.17, 0.0955, 0), Vector3(0.012, 0.003, 0.006))
+	# 刃を回す筒 (回る音の元) と、刃の軸
+	m.cylinder("metal", Vector3(0.24, -0.01, 0), 0.12, 0.034)
+	for i: int in 3:
+		m.cylinder("glow_red", Vector3(0.2 + i * 0.03, -0.01, 0), 0.008, 0.037)
+	m.cylinder("black", Vector3(0.34, -0.05, 0), 0.09, 0.012)
+	# 歯の付いた刃を2枚。撃つたびに歯の位置を半分ずらす
+	var turn: float = 22.5 if frame == "fire" else 0.0
+	for blade: int in 2:
+		var x: float = 0.35 + blade * 0.03
+		var radius: float = 0.085 - blade * 0.012
+		m.cylinder("silver", Vector3(x, -0.05, 0), 0.005, radius)
+		for tooth: int in 8:
+			var degrees: float = tooth * 45.0 + turn + blade * 11.25
+			var angle: float = deg_to_rad(degrees)
+			var at: Vector3 = Vector3(x, -0.05 + cos(angle) * radius, sin(angle) * radius)
+			m.box("silver", at, Vector3(0.006, 0.022, 0.014), Vector3(degrees, 0, 0))
+	m.cylinder("glow_red", Vector3(0.385, -0.05, 0), 0.006, 0.018)
+	# 電池の弾倉
+	m.box("black", Vector3(0.1, -0.003, 0), Vector3(0.05, 0.016, 0.04))
+	if frame != "reload_out":
+		var drop: float = 0.03 if frame == "reload_in" else 0.0
+		m.box("glow_red", Vector3(0.1, -0.04 - drop, 0), Vector3(0.036, 0.06, 0.03))
+		m.box("black", Vector3(0.1, -0.073 - drop, 0), Vector3(0.042, 0.01, 0.034))
+	# 引き金、握り、銃床
+	m.box("black", Vector3(0.025, -0.012, 0), Vector3(0.05, 0.006, 0.014))
+	m.box("black", Vector3(0.025, -0.003, 0), Vector3(0.005, 0.016, 0.006))
+	m.box("metal", Vector3(-0.12, 0.03, 0), Vector3(0.14, 0.05, 0.04))
+	m.box("black", Vector3(-0.2, 0.01, 0), Vector3(0.03, 0.09, 0.044))
+	m.at(Vector3(-0.012, 0, 0), Vector3(0, 0, -15))
+	m.box("black", Vector3(0, -0.05, 0), Vector3(0.032, 0.1, 0.03))
+	if hands:
+		_right_hand(m, 0.1)
+		m.at(Vector3.ZERO)
+		if frame == "reload_in":
+			_left_hand(m, Vector3(0.1, -0.15, -0.005))
+		elif frame != "reload_out":
+			# 刃の筒の上の握り
+			m.box("black", Vector3(0.22, 0.06, 0), Vector3(0.03, 0.04, 0.012))
+			_left_hand(m, Vector3(0.2, -0.05, -0.005))
+	m.at(Vector3.ZERO)
+	return m
+
+
 func _fist(m: GunModel, center: Vector3, degrees: Vector3, side: float) -> void:
 	# 拳の軸でひねり (x)、上へ向け (z)、内側へ向ける (y) の順に回す。
 	var turn: Basis = Basis(Vector3.UP, deg_to_rad(degrees.y)) * Basis(Vector3.BACK, deg_to_rad(degrees.z)) * Basis(Vector3.RIGHT, deg_to_rad(degrees.x))
@@ -685,6 +747,18 @@ func _make_sounds() -> void:
 		[0.0, 0.16, 500.0, 1500.0, 0.1, 0.4, 18.0, 0.9],
 		[0.0, 0.18, 110.0, 50.0, 0.5, 0.2, 25.0, 0.8],
 	], [0.09, 0.35])
+	# 回転する刃: 削るような低いうなりと、金属をこする高い音。速く続けて鳴る
+	_mix("shoot_cutter", [
+		[0.0, 0.07, 190.0, 150.0, 0.55, 0.45, 28.0, 0.75],
+		[0.0, 0.05, 2600.0, 2100.0, 0.75, 0.8, 55.0, 0.45],
+		[0.0, 0.006, 0.0, 0.0, 1.0, 0.9, 300.0, 0.3],
+	])
+	# 跳ね返り: 金属をはじく短く高い「きん」
+	_mix("bounce", [
+		[0.0, 0.16, 3600.0, 2900.0, 0.05, 0.5, 24.0, 0.55],
+		[0.0, 0.12, 1800.0, 1450.0, 0.1, 0.5, 30.0, 0.35],
+		[0.0, 0.008, 0.0, 0.0, 1.0, 0.9, 260.0, 0.45],
+	])
 	_mix("overheat", [
 		[0.0, 0.9, 0.0, 0.0, 1.0, 0.55, 3.5, 0.55],
 		[0.0, 0.35, 1100.0, 300.0, 0.15, 0.4, 6.0, 0.5],
