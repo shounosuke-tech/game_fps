@@ -32,6 +32,7 @@ func _initialize() -> void:
 	_make_fists()
 	_make_casings()
 	_make_sounds()
+	_make_spin_loop()
 	quit()
 
 
@@ -782,3 +783,25 @@ func _make_sounds() -> void:
 		[0.0, 0.12, 0.0, 0.0, 1.0, 0.15, 20.0, 0.35],
 		[0.06, 0.18, 90.0, 45.0, 0.5, 0.1, 22.0, 1.1],
 	])
+
+
+## 回転する刃のうなり (くり返して鳴らす音)。0.5 秒で1周する音だけを重ね、つなぎ目で途切れないようにする。
+## モーターの低い音、刃の歯が空気を切る音 (60 回/秒の強弱)、高い金属のうなり。
+func _make_spin_loop() -> void:
+	var length: float = 0.5
+	var count: int = int(length * RATE)
+	var data: PackedByteArray = PackedByteArray()
+	data.resize(count * 2)
+	for i: int in count:
+		var t: float = float(i) / RATE
+		var teeth: float = 0.6 + 0.4 * sin(TAU * 60.0 * t)
+		var motor: float = 0.45 * sin(TAU * 120.0 * t) + 0.25 * sin(TAU * 240.0 * t + 0.7)
+		var blade: float = (0.3 * sin(TAU * 480.0 * t) + 0.18 * sin(TAU * 960.0 * t + 1.3)) * teeth
+		var whine: float = 0.1 * sin(TAU * 2400.0 * t) * (0.7 + 0.3 * sin(TAU * 4.0 * t))
+		var value: float = (motor + blade + whine) * 0.75
+		data.encode_s16(i * 2, int(tanh(value) * 30000.0))
+	var stream: AudioStreamWAV = AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = RATE
+	stream.data = data
+	stream.save_to_wav(SOUND_DIR + "spin_loop.wav")

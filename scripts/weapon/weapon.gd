@@ -57,6 +57,10 @@ const MUZZLE_DROP: float = 0.12
 const BOUNCE_SOUND_SIZE: float = 6.0
 ## 反動の左右のぶれの乱数の種に使う粒の番号 (散弾の粒と重ならない数)
 const RECOIL_SEED: int = 63
+## 通信: 他の人の刃の銃の、撃った知らせの間隔に足す余裕 (秒)
+const REMOTE_SPIN_SLACK: float = 0.05
+## 刃の速さがこれ以下なら、回る音を鳴らさない
+const SPIN_SILENT: float = 0.01
 
 ## 最初に持つ銃。生き返ったときも、この銃だけを持つ
 @export var start_settings: WeaponSettings
@@ -88,6 +92,15 @@ var equipped: bool = true
 var resolver: Callable = Callable()
 ## 最後に振った素手の技
 var last_melee: Melee = Melee.NONE
+
+## 刃が回る音。自分の銃は手元で、他の人の銃はその場所で鳴らす
+var _spin_sound: AudioStreamPlayer
+var _spin_sound_3d: AudioStreamPlayer3D
+## 通信: 他の人の刃の銃の、届いた撃った知らせから見積もった刃の速さ (0〜1)
+var _remote_spin: float = 0.0
+## 通信: 次の撃った知らせが来なければ、押すのをやめたとみなすまでの残り時間 (秒)
+var _remote_spin_left: float = 0.0
+var _remote_spin_gun: WeaponSettings
 
 var _kick: float = 0.0
 var _jab: float = 0.0
@@ -136,7 +149,20 @@ var _watched: WeaponState
 
 func _ready() -> void:
 	loadout.reset(start_settings, start_settings.start_reserve)
+	_spin_sound = AudioStreamPlayer.new()
+	_spin_sound.bus = &"SFX"
+	add_child(_spin_sound)
+	_spin_sound_3d = AudioStreamPlayer3D.new()
+	_spin_sound_3d.bus = &"SFX"
+	_spin_sound_3d.unit_size = _shoot_sound_3d.unit_size
+	add_child(_spin_sound_3d)
 	_show_current()
+
+
+## 鳴っているくり返しの音を止めてから消える (止めずに終わると、終了時に音が残る)。
+func _exit_tree() -> void:
+	_spin_sound.stop()
+	_spin_sound_3d.stop()
 
 
 func _physics_process(delta: float) -> void:
@@ -190,6 +216,7 @@ func _process(delta: float) -> void:
 	_fire_frame_left = maxf(_fire_frame_left - delta, 0.0)
 	_cycle_show_left = maxf(_cycle_show_left - delta, 0.0)
 	_melee_frame_left = maxf(_melee_frame_left - delta, 0.0)
+	_update_spin_sound(delta)
 	_flash.visible = _flash_left > 0.0 and not holstered
 	_light.visible = _flash.visible
 	# 持ち替えた直後は、銃を画面の下へ下げる。
@@ -306,6 +333,10 @@ func swap(gun: WeaponSettings, reserve: int, ammo: int = -1) -> WeaponSettings:
 
 
 func _start_draw() -> void:
+	# しまった刃は止まる。
+	for held: WeaponState in loadout.states:
+		if held:
+			held.spin = 0.0
 	_draw_total = fist_settings.draw_time if holstered else settings.draw_time
 	_draw_left = _draw_total
 	_cycle_left = -1.0
@@ -501,6 +532,10 @@ func show_remote_fire(gun: WeaponSettings, melee: Melee = Melee.NONE) -> void:
 		return
 	_shoot_sound_3d.stream = gun.shoot_sound if gun.shoot_sound else _default_shoot
 	_shoot_sound_3d.play()
+	if gun.uses_spin():
+		# 次の知らせが、刃の止まった時の連射の間隔より遅れたら、押すのをやめたとみなす。
+		_remote_spin_gun = gun
+		_remote_spin_left = 1.0 / (gun.shots_per_second * gun.spin_start_rate) + REMOTE_SPIN_SLACK
 	_flash_left = FLASH_TIME
 	if gun.show_beam:
 		# 撃った人の向きで、壁だけに当てて跳ね返りを計算し、筋を見せる (散り方は省く)。
@@ -680,3 +715,41 @@ func _eject() -> void:
 	if _player.aim_amount >= 0.5:
 		at = Vector2(196, 150)
 	casing.start(settings.casing_texture, at, Vector2(randf_range(70.0, 110.0), randf_range(-150.0, -100.0)))
+
+
+## 刃が回る音を、刃の速さに合わせて鳴らす。速いほど高く大きい。止まると消す。
+## 自分の銃と、部屋で動かしている人の銃は弾の状態の速さ、参加者の画面の他の人は、届いた撃った知らせから見積もった速さを使う。
+func _update_spin_sound(delta: float) -> void:
+	var gun: WeaponSettings = null
+	var spin: float = 0.0
+	if _can_use() and not holstered and settings.uses_spin():
+		gun = settings
+		spin = state.spin
+	_remote_spin_left -= delta
+	if _remote_spin_gun:
+		var pressing: bool = _remote_spin_left > 0.0
+		var time: float = _remote_spin_gun.spin_up_time if pressing else _remote_spin_gun.spin_down_time
+		_remote_spin = move_toward(_remote_spin, 1.0 if pressing else 0.0, delta / time)
+		if _remote_spin > spin:
+			spin = _remote_spin
+			gun = _remote_spin_gun
+		if not pressing and is_zero_approx(_remote_spin):
+			_remote_spin_gun = null
+	if gun == null or gun.spin_sound == null or spin <= SPIN_SILENT or _player.health <= 0:
+		_spin_sound.stop()
+		_spin_sound_3d.stop()
+		return
+	var pitch: float = lerpf(gun.spin_sound_pitch_min, 1.0, spin)
+	var volume: float = lerpf(gun.spin_sound_quiet_db, 0.0, spin)
+	if _player.local:
+		_spin_sound.pitch_scale = pitch
+		_spin_sound.volume_db = volume
+		if _spin_sound.stream != gun.spin_sound or not _spin_sound.playing:
+			_spin_sound.stream = gun.spin_sound
+			_spin_sound.play()
+	else:
+		_spin_sound_3d.pitch_scale = pitch
+		_spin_sound_3d.volume_db = volume
+		if _spin_sound_3d.stream != gun.spin_sound or not _spin_sound_3d.playing:
+			_spin_sound_3d.stream = gun.spin_sound
+			_spin_sound_3d.play()

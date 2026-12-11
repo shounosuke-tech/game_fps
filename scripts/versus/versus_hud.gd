@@ -20,8 +20,6 @@ const DARK: Color = Color("0a0a12")
 const NOTICE_TIME: float = 2.5
 ## ミニマップを出す所 (画面の左上)
 const MINIMAP_RECT: Rect2 = Rect2(4, 4, 48, 48)
-## 待合室で、マップの小さな絵を出す所 (左上。マップ選びの近くは文字で埋まっているため)
-const LOBBY_PREVIEW_AT: Vector2 = Vector2(6, 6)
 
 var time_label: Label
 var score_label: Label
@@ -147,7 +145,6 @@ func show_lobby(text: String, can_start: bool, can_invite: bool = false, can_pic
 	lobby_label.text = text
 	character_picker.visible = can_pick
 	_options_row.visible = can_start
-	map_preview.visible = can_start
 	start_button.visible = can_start
 	invite_button.visible = can_invite
 	lobby_panel.show()
@@ -254,7 +251,7 @@ func _build_lobby(root: Control) -> Control:
 	var page: VBoxContainer = VBoxContainer.new()
 	page.set_anchors_preset(Control.PRESET_FULL_RECT)
 	page.alignment = BoxContainer.ALIGNMENT_CENTER
-	page.add_theme_constant_override("separation", 6)
+	page.add_theme_constant_override("separation", 3)
 	panel.add_child(page)
 	lobby_label = Label.new()
 	lobby_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -263,9 +260,21 @@ func _build_lobby(root: Control) -> Control:
 	character_picker = CharacterPicker.new()
 	character_picker.hide()
 	page.add_child(character_picker)
-	_options_row = make_options_row()
-	map_picker = _options_row.get_child(0) as OptionStepper
-	bots_picker = _options_row.get_child(1) as OptionStepper
+	# マップの小さな絵を左に、その右にマップとボットの数の欄を縦に並べる。
+	_options_row = HBoxContainer.new()
+	_options_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_options_row.add_theme_constant_override("separation", 6)
+	map_preview = MapPreview.new()
+	_options_row.add_child(map_preview)
+	var pickers: VBoxContainer = VBoxContainer.new()
+	pickers.alignment = BoxContainer.ALIGNMENT_CENTER
+	pickers.add_theme_constant_override("separation", 2)
+	_options_row.add_child(pickers)
+	map_picker = OptionStepper.new("MAP_PICK", 70)
+	bots_picker = OptionStepper.new("BOTS_PICK", 14)
+	for picker: OptionStepper in [map_picker, bots_picker]:
+		picker.alignment = BoxContainer.ALIGNMENT_BEGIN
+		pickers.add_child(picker)
 	map_picker.changed.connect(func(index: int) -> void:
 		UserSettings.set_versus_map(index)
 		_show_map_preview(index)
@@ -277,10 +286,6 @@ func _build_lobby(root: Control) -> Control:
 	)
 	_options_row.hide()
 	page.add_child(_options_row)
-	map_preview = MapPreview.new()
-	map_preview.position = LOBBY_PREVIEW_AT
-	map_preview.hide()
-	panel.add_child(map_preview)
 	var buttons: HBoxContainer = HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 6)

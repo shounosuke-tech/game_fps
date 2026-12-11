@@ -137,6 +137,12 @@ extends Resource
 @export_range(0.05, 3.0, 0.05) var spin_down_time: float = 0.6
 ## 刃が止まっているときの連射の速さの割合 (shots_per_second に掛ける)
 @export_range(0.05, 1.0, 0.05) var spin_start_rate: float = 0.25
+## 刃が回っている間、途切れずに鳴らす音 (くり返す音)。刃の速さで音の高さと大きさが変わる。空なら鳴らさない
+@export var spin_sound: AudioStream
+## 刃が止まりかけのときの音の高さの倍率 (回りきると 1)
+@export_range(0.1, 1.0, 0.05) var spin_sound_pitch_min: float = 0.5
+## 刃が止まりかけのときの音の大きさ (dB、回りきると 0)
+@export_range(-40.0, 0.0, 1.0) var spin_sound_quiet_db: float = -14.0
 
 @export_group("光の筋")
 ## 撃った弾の通り道に光の筋を出すなら true

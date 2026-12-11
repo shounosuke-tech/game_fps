@@ -73,6 +73,7 @@ func _run() -> void:
 	await _test_recoil()
 	await _test_bounce_self()
 	await _test_minimap()
+	await _test_spin_sound()
 	await _test_gun_view()
 	_test_body_pose()
 	await _test_versus_model()
@@ -858,7 +859,7 @@ func _test_slide() -> void:
 		ticks += 1
 	var distance: float = start.distance_to(_player.global_position)
 	_check("走りからしゃがむと加速して滑る", started and fastest > config.slide_speed - config.slide_deceleration * 0.1, fastest)
-	_check("滑る距離は 4〜5.5 m", distance > 4.0 and distance < 5.5, distance)
+	_check("滑る距離は 5.5〜7 m", distance > 5.5 and distance < 7.0, distance)
 	await _seconds(0.2)
 	_check("滑り終わるとしゃがみ歩きになる", absf(_speed() - config.crouch_speed) < 0.05, _speed())
 
@@ -2859,6 +2860,51 @@ func _test_minimap() -> void:
 		seen.append([center, up, side])
 		ok = ok and center.is_equal_approx(Vector2(24, 24)) and up.is_equal_approx(Vector2(24, 14)) and side.is_equal_approx(Vector2(34, 24))
 	_check("ミニマップ: 自分が真ん中で、前が上、右が右", ok, seen)
+	me.yaw = 0.0
+	var gun: GunPickup = (load("res://scenes/gun_pickup.tscn") as PackedScene).instantiate() as GunPickup
+	gun.gun = load("res://config/weapons/cutter.tres") as WeaponSettings
+	root.add_child(gun)
+	gun.global_position = me.global_position + Vector3(0, 0, -5)
+	var found: Callable = func() -> Array:
+		for mark: Array in minimap.gun_marks():
+			if (mark[0] as Vector2).is_equal_approx(Vector2(24, 14)):
+				return mark
+		return []
+	var shown: Array = found.call()
+	gun.global_position.y += 3.0
+	var upstairs: Array = found.call()
+	gun.take(false)
+	_check("ミニマップ: 拾える銃を出し、違う階の銃は暗く、拾われた銃は消す", shown.size() == 2 and shown[1] and upstairs.size() == 2 and not upstairs[1] and found.call().is_empty(), [shown, upstairs])
+	gun.queue_free()
 	for node: Node in [me, minimap]:
+		node.queue_free()
+	await _seconds(0.1)
+
+
+## 刃の回る音: 押している間は途切れずに鳴り、回るほど高くなる。離して刃が止まると消える。
+## 参加者の画面の他の人は、届いた撃った知らせが続く間だけ鳴る。
+func _test_spin_sound() -> void:
+	var me: Player = _spawn_versus(Vector3(-4, 0.05, 8), false)
+	var other: Player = _spawn_versus(Vector3(4, 0.05, 8), false)
+	await _seconds(0.3)
+	var cutter: WeaponSettings = load("res://config/weapons/cutter.tres") as WeaponSettings
+	me.weapon.take(cutter, 60)
+	await _seconds(cutter.draw_time + 0.1)
+	me.input.shoot_held = true
+	await _seconds(0.2)
+	var early: float = me.weapon._spin_sound_3d.pitch_scale
+	await _seconds(cutter.spin_up_time)
+	var sound: AudioStreamPlayer3D = me.weapon._spin_sound_3d
+	_check("刃の音: 押している間は鳴り、回るほど高くなる", sound.playing and sound.stream == cutter.spin_sound and early < sound.pitch_scale and is_equal_approx(sound.pitch_scale, 1.0), [sound.playing, early, sound.pitch_scale])
+	me.input.shoot_held = false
+	await _seconds(cutter.spin_down_time + 0.2)
+	_check("刃の音: 離して刃が止まると消える", not sound.playing, sound.playing)
+	for i: int in 8:
+		other.weapon.show_remote_fire(cutter)
+		await _seconds(0.1)
+	var remote: bool = other.weapon._spin_sound_3d.playing
+	await _seconds(cutter.spin_down_time + 0.5)
+	_check("刃の音: 他の人の刃は、撃った知らせが続く間だけ鳴る", remote and not other.weapon._spin_sound_3d.playing, [remote, other.weapon._spin_sound_3d.playing])
+	for node: Node in [me, other]:
 		node.queue_free()
 	await _seconds(0.1)

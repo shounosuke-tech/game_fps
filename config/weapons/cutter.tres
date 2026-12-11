@@ -7,6 +7,7 @@
 [ext_resource type="AudioStream" path="res://assets/sounds/guns/shoot_cutter.wav" id="shoot"]
 [ext_resource type="AudioStream" path="res://assets/sounds/guns/mag_out.wav" id="mag_out"]
 [ext_resource type="AudioStream" path="res://assets/sounds/guns/mag_in.wav" id="mag_in"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/spin_loop.wav" id="spin"]
 
 [resource]
 script = ExtResource("1")
@@ -47,3 +48,6 @@ ads_recoil_multiplier = 0.7
 spin_up_time = 0.8
 spin_down_time = 0.6
 spin_start_rate = 0.25
+spin_sound = ExtResource("spin")
+spin_sound_pitch_min = 0.5
+spin_sound_quiet_db = -14.0

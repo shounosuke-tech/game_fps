@@ -71,7 +71,7 @@ TITLE_JOIN,IPで入る,JOIN BY IP
 TITLE_BACK,戻る,BACK
 NET_START,始める,START
 NET_CONNECTING,{address} に接続中…,CONNECTING TO {address}...
-NET_LOBBY_HOST,部屋を立てた\n住所 {address}　番号 {port}\n参加 {count}人 (残りはボット),ROOM OPEN\nADDRESS {address}  PORT {port}\n{count} PLAYERS (BOTS FILL THE REST)
+NET_LOBBY_HOST,部屋を立てた　参加 {count}人 (残りはボット)\n住所 {address}　番号 {port},ROOM OPEN - {count} PLAYERS (BOTS FILL THE REST)\nADDRESS {address}  PORT {port}
 NET_LOBBY_WAIT,部屋に入った\n参加 {count}人\n開始を待っています,JOINED THE ROOM\n{count} PLAYERS\nWAITING FOR THE HOST
 NET_HOST_FAILED,部屋を立てられなかった\n番号が使われているかもしれない,COULD NOT OPEN A ROOM\nTHE PORT MAY BE IN USE
 NET_FAILED,部屋に入れなかった,COULD NOT JOIN THE ROOM
@@ -80,7 +80,7 @@ NET_VERSION,ゲームの版が部屋と違う,YOUR GAME VERSION DOES NOT MATCH T
 NET_IN_MATCH,部屋は試合中,THE ROOM IS IN A MATCH
 TITLE_HOST_STEAM,Steamで部屋を立てる,HOST ON STEAM
 NET_INVITE,招待する,INVITE
-NET_LOBBY_STEAM,Steamの部屋を立てた\n参加 {count}人 (残りはボット)\n「招待する」で友達を呼ぶ,STEAM ROOM OPEN\n{count} PLAYERS (BOTS FILL THE REST)\nINVITE YOUR FRIENDS
+NET_LOBBY_STEAM,Steamの部屋を立てた　参加 {count}人 (残りはボット)\n「招待する」で友達を呼ぶ,STEAM ROOM OPEN - {count} PLAYERS (BOTS FILL THE REST)\nINVITE YOUR FRIENDS
 NET_STEAM_CREATING,Steamの部屋を作っています…,CREATING A STEAM ROOM...
 NET_STEAM_JOINING,招待された部屋に入っています…,JOINING THE ROOM...
 NET_STEAM_MISSING,Steamにつながらない\nSteamを起動してから試してください,CANNOT REACH STEAM\nSTART STEAM AND TRY AGAIN

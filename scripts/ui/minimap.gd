@@ -1,11 +1,16 @@
 class_name Minimap
 extends Control
 ## 対戦の画面の左上に出すミニマップ。自分を真ん中に置き、自分の向いている向きを上にして回す。
-## 他の人 (敵) は出さない。地形は MapLayout の、足の高さから見た絵 (壁、低い物、床、下の階)。
+## 他の人 (敵) は出さない。拾える落ちている銃は + の印で出す。地形は MapLayout の、足の高さから見た絵 (壁、低い物、床、下の階)。
 
 const YELLOW: Color = Color("f2c14e")
 const DARK: Color = Color("0a0a12")
 const FRAME: Color = Color("544a78")
+## 落ちている銃の印 (+ の形)。高さが違う階の銃は暗い色
+const GUN_COLOR: Color = Color("4fb8a8")
+const GUN_OTHER_LEVEL_COLOR: Color = Color("2b5a58")
+## 銃の高さが、足の高さからこれ (m) 以上違えば、違う階として暗く出す
+const GUN_LEVEL_GAP: float = 1.5
 ## 1m あたりのドット
 const PIXELS_PER_METER: float = 2.0
 ## 自分の印 (上を向いた矢印)。行ごとの [上からの位置, 左端, 幅] (ドット、真ん中から)
@@ -62,6 +67,11 @@ func _draw() -> void:
 	draw_set_transform_matrix(_world_to_map() * grid_to_world)
 	draw_texture(_texture(), Vector2.ZERO)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
+	for mark: Array in gun_marks():
+		var at: Vector2 = (mark[0] as Vector2).round()
+		var color: Color = GUN_COLOR if mark[1] else GUN_OTHER_LEVEL_COLOR
+		draw_rect(Rect2(at + Vector2(-1, 0), Vector2(3, 1)), color)
+		draw_rect(Rect2(at + Vector2(0, -1), Vector2(1, 3)), color)
 	var center: Vector2 = (size * 0.5).floor()
 	for row: Vector3i in ARROW_ROWS:
 		draw_rect(Rect2(center + Vector2(row.y, row.x), Vector2(row.z, 1)), YELLOW)
@@ -70,6 +80,21 @@ func _draw() -> void:
 	draw_rect(Rect2(0, size.y - 1, size.x, 1), FRAME)
 	draw_rect(Rect2(0, 0, 1, size.y), FRAME)
 	draw_rect(Rect2(size.x - 1, 0, 1, size.y), FRAME)
+
+
+## 拾える落ちている銃の印。[この欄の中の位置, 自分と同じ階なら true] の配列。
+func gun_marks() -> Array[Array]:
+	var marks: Array[Array] = []
+	if not is_inside_tree() or not is_instance_valid(player):
+		return marks
+	for node: Node in get_tree().get_nodes_in_group("gun_pickups"):
+		var gun: GunPickup = node as GunPickup
+		if gun == null or not gun.is_available():
+			continue
+		var at: Vector3 = gun.global_position
+		var same_level: bool = absf(at.y - player.global_position.y) < GUN_LEVEL_GAP
+		marks.append([to_map(Vector2(at.x, at.z)), same_level])
+	return marks
 
 
 ## 世界の xz から、この欄の中の座標への変換。
