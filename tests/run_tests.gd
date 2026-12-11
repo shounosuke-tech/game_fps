@@ -1335,7 +1335,7 @@ func _test_stage_flow() -> void:
 	_check("時間の表示", ResultScreen.format_time(75.46) == "1:15.4", ResultScreen.format_time(75.46))
 	for locale: String in ["ja", "en"]:
 		TranslationServer.set_locale(locale)
-		for key: String in ["RESULT_DEATH", "RESULT_CLEAR", "RESULT_TIME", "HINT_RETRY", "HINT_AGAIN", "HINT_EXIT_CLOSED", "HINT_DOOR_ENEMIES", "HINT_DOOR_TARGETS", "HINT_JUMP", "HINT_CROUCH", "HINT_SLIDE", "HINT_SHOOT", "HINT_WEAK_POINT", "PAUSE_TITLE", "PAUSE_RESUME", "PAUSE_SETTINGS", "SETTINGS_TITLE", "SETTINGS_MOUSE", "SETTINGS_RESET", "SETTINGS_BACK", "SETTINGS_PRESS", "SETTINGS_WAITING", "SETTINGS_SWAPPED", "SETTINGS_HAND", "SETTINGS_HAND_RIGHT", "SETTINGS_HAND_LEFT", "MOUSE_BUTTON_1", "MOUSE_BUTTON_2", "MOUSE_BUTTON_3", "MOUSE_BUTTON_8", "MOUSE_BUTTON_9", "HINT_DOOR_SKILL", "SKILL_WEAK_POINT", "SKILL_WEAK_POINT_HINT", "SKILL_WEAK_POINT_GOT", "SKILL_KILL_HEAL", "SKILL_KILL_HEAL_HINT", "SKILL_KILL_HEAL_GOT", "TITLE_NAME", "TITLE_SINGLE", "TITLE_VERSUS", "TITLE_QUIT", "PAUSE_QUIT", "VERSUS_YOU", "VERSUS_BOT", "VERSUS_SCORE", "VERSUS_KILLED_BY", "VERSUS_DOWN", "VERSUS_RESPAWN", "VERSUS_YOU_DOWNED", "VERSUS_RESULT", "VERSUS_RANK", "VERSUS_AGAIN", "VERSUS_TO_TITLE"] + UserSettings.ACTIONS.map(func(action: StringName) -> String: return "ACTION_" + String(action).to_upper()):
+		for key: String in ["RESULT_DEATH", "RESULT_CLEAR", "RESULT_TIME", "HINT_RETRY", "HINT_AGAIN", "HINT_EXIT_CLOSED", "HINT_DOOR_ENEMIES", "HINT_DOOR_TARGETS", "HINT_JUMP", "HINT_CROUCH", "HINT_SLIDE", "HINT_SHOOT", "HINT_WEAK_POINT", "PAUSE_TITLE", "PAUSE_RESUME", "PAUSE_SETTINGS", "SETTINGS_TITLE", "SETTINGS_MOUSE", "SETTINGS_RESET", "SETTINGS_BACK", "SETTINGS_PRESS", "SETTINGS_WAITING", "SETTINGS_SWAPPED", "SETTINGS_HAND", "SETTINGS_HAND_RIGHT", "SETTINGS_HAND_LEFT", "SETTINGS_MUSIC", "SETTINGS_SFX", "MOUSE_BUTTON_1", "MOUSE_BUTTON_2", "MOUSE_BUTTON_3", "MOUSE_BUTTON_8", "MOUSE_BUTTON_9", "HINT_DOOR_SKILL", "SKILL_WEAK_POINT", "SKILL_WEAK_POINT_HINT", "SKILL_WEAK_POINT_GOT", "SKILL_KILL_HEAL", "SKILL_KILL_HEAL_HINT", "SKILL_KILL_HEAL_GOT", "TITLE_NAME", "TITLE_SINGLE", "TITLE_VERSUS", "TITLE_QUIT", "PAUSE_QUIT", "VERSUS_YOU", "VERSUS_BOT", "VERSUS_SCORE", "VERSUS_KILLED_BY", "VERSUS_DOWN", "VERSUS_RESPAWN", "VERSUS_YOU_DOWNED", "VERSUS_RESULT", "VERSUS_RANK", "VERSUS_AGAIN", "VERSUS_TO_TITLE"] + UserSettings.ACTIONS.map(func(action: StringName) -> String: return "ACTION_" + String(action).to_upper()):
 			if tr(key) == key:
 				_check("翻訳がある", false, [locale, key])
 	current_scene.queue_free()
@@ -1376,8 +1376,17 @@ func _test_user_settings() -> void:
 	_check("割り当てとマウス感度は保存され、次の起動でも残る", InputMap.action_has_event(&"jump", _key(KEY_W)) and InputMap.action_has_event(&"move_forward", _key(KEY_K)) and InputMap.action_has_event(&"reload", _mouse(MOUSE_BUTTON_RIGHT)) and is_equal_approx(UserSettings.mouse_scale, 1.5) and UserSettings.left_handed, [UserSettings.key_names(), UserSettings.mouse_scale])
 	var player_settings: PlayerSettings = load("res://config/player_settings.tres") as PlayerSettings
 	_check("設定ファイルの基本値は書き換えない", is_equal_approx(player_settings.mouse_sensitivity, 0.1), player_settings.mouse_sensitivity)
+	# 音量: 保存され、音の通り道 (バス) に反映される。0 なら消える。
+	UserSettings.set_music_volume(0.3)
+	UserSettings.set_sfx_volume(0.0)
+	UserSettings.load_settings()
+	var music_bus: int = AudioServer.get_bus_index(UserSettings.MUSIC_BUS)
+	var sfx_bus: int = AudioServer.get_bus_index(UserSettings.SFX_BUS)
+	_check("音楽と効果音の音量は保存され、それぞれの通り道に反映される", is_equal_approx(UserSettings.music_volume, 0.3) and UserSettings.sfx_volume == 0.0 and music_bus > 0 and sfx_bus > 0 and is_equal_approx(AudioServer.get_bus_volume_db(music_bus), linear_to_db(0.3)) and AudioServer.is_bus_mute(sfx_bus), [UserSettings.music_volume, UserSettings.sfx_volume])
 	UserSettings.reset_to_defaults()
 	_check("初期設定に戻せる", InputMap.action_has_event(&"jump", _key(KEY_SPACE)) and InputMap.action_has_event(&"move_forward", _key(KEY_W)) and is_equal_approx(UserSettings.mouse_scale, 1.0) and not UserSettings.left_handed, UserSettings.key_names())
+	_check("初期設定に戻すと、音量も元に戻る", UserSettings.music_volume == 1.0 and UserSettings.sfx_volume == 1.0 and not AudioServer.is_bus_mute(AudioServer.get_bus_index(UserSettings.SFX_BUS)), [UserSettings.music_volume, UserSettings.sfx_volume])
+	_test_sound_buses()
 
 
 func _mouse(button: MouseButton) -> InputEventMouseButton:
@@ -2466,3 +2475,21 @@ func _test_music_mood() -> void:
 	var explore: AudioStreamWAV = settings.explore as AudioStreamWAV
 	var combat: AudioStreamWAV = settings.combat as AudioStreamWAV
 	_check("音楽: 2曲とも繰り返す", explore.loop_mode == AudioStreamWAV.LOOP_FORWARD and combat.loop_mode == AudioStreamWAV.LOOP_FORWARD, [explore.loop_mode, combat.loop_mode])
+
+
+## 効果音はすべて効果音の通り道 (SFX) を通す。音量の設定が効くようにするため。
+func _test_sound_buses() -> void:
+	var missing: Array[String] = []
+	var folders: Array[String] = ["res://scenes"]
+	while not folders.is_empty():
+		var folder: String = folders.pop_back()
+		for sub: String in DirAccess.get_directories_at(folder):
+			folders.append(folder + "/" + sub)
+		for file: String in DirAccess.get_files_at(folder):
+			if not file.ends_with(".tscn"):
+				continue
+			var text: String = FileAccess.get_file_as_string(folder + "/" + file)
+			for block: String in text.split("\n[node "):
+				if block.contains("type=\"AudioStreamPlayer") and not block.contains("bus = &\"SFX\""):
+					missing.append(file + ": " + block.get_slice("\"", 1))
+	_check("場面に置いた効果音は、すべて効果音の通り道を通る", missing.is_empty(), missing)

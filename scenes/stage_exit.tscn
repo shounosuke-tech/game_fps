@@ -81,4 +81,5 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.55, 0.1)
 mesh = SubResource("lamp")
 
 [node name="OpenSound" type="AudioStreamPlayer" parent="."]
+bus = &"SFX"
 stream = ExtResource("2")

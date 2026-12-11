@@ -54,7 +54,9 @@ vertical_alignment = 1
 auto_translate_mode = 2
 
 [node name="DeathSound" type="AudioStreamPlayer" parent="."]
+bus = &"SFX"
 stream = ExtResource("2")
 
 [node name="ClearSound" type="AudioStreamPlayer" parent="."]
+bus = &"SFX"
 stream = ExtResource("3")

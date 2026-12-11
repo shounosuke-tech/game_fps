@@ -851,6 +851,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 45.5, 0, -55.8)
 script = ExtResource("choice")
 
 [node name="Sound" type="AudioStreamPlayer" parent="Room5ServerHall/SkillChoice"]
+bus = &"SFX"
 stream = ExtResource("skill_sound")
 
 [node name="WeakPoint" parent="Room5ServerHall/SkillChoice" instance=ExtResource("altar")]

@@ -28,6 +28,8 @@ var _settings_button: Button
 var _mouse_value: Label
 ## 銃を持つ手 (右、左) を切り替えるボタン
 var _hand_button: Button
+## 音量の値の表示。"music" と "sfx"
+var _volume_values: Dictionary[String, Label] = {}
 var _message: Label
 
 
@@ -124,6 +126,9 @@ func _refresh() -> void:
 			button.remove_theme_color_override("font_color")
 	_mouse_value.text = "%d%%" % roundi(UserSettings.mouse_scale * 100.0)
 	_hand_button.text = tr("SETTINGS_HAND_LEFT" if UserSettings.left_handed else "SETTINGS_HAND_RIGHT")
+	if _volume_values.has("music"):
+		_volume_values["music"].text = "%d%%" % roundi(UserSettings.music_volume * 100.0)
+		_volume_values["sfx"].text = "%d%%" % roundi(UserSettings.sfx_volume * 100.0)
 
 
 func _build_main_page() -> VBoxContainer:
@@ -196,6 +201,24 @@ func _build_keys_page() -> VBoxContainer:
 	)
 	grid.add_child(_hand_button)
 
+	# 音楽と効果音の音量。0% で消える。
+	for kind: String in ["music", "sfx"]:
+		grid.add_child(_label("SETTINGS_MUSIC" if kind == "music" else "SETTINGS_SFX"))
+		var volume_row: HBoxContainer = _row()
+		var quieter: Button = _plain_button("<")
+		quieter.pressed.connect(_change_volume.bind(kind, -UserSettings.VOLUME_STEP))
+		volume_row.add_child(quieter)
+		var value: Label = Label.new()
+		value.custom_minimum_size.x = 36
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		value.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		volume_row.add_child(value)
+		_volume_values[kind] = value
+		var louder: Button = _plain_button(">")
+		louder.pressed.connect(_change_volume.bind(kind, UserSettings.VOLUME_STEP))
+		volume_row.add_child(louder)
+		grid.add_child(volume_row)
+
 	var bottom_row: HBoxContainer = _row()
 	var reset: Button = _button("SETTINGS_RESET")
 	reset.pressed.connect(_reset)
@@ -216,6 +239,14 @@ func _build_keys_page() -> VBoxContainer:
 
 func _change_mouse_scale(amount: float) -> void:
 	UserSettings.set_mouse_scale(UserSettings.mouse_scale + amount)
+	_refresh()
+
+
+func _change_volume(kind: String, amount: float) -> void:
+	if kind == "music":
+		UserSettings.set_music_volume(UserSettings.music_volume + amount)
+	else:
+		UserSettings.set_sfx_volume(UserSettings.sfx_volume + amount)
 	_refresh()
 
 

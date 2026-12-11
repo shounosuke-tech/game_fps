@@ -59,14 +59,17 @@ texture = ExtResource("4")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 
 [node name="NoticeSound" type="AudioStreamPlayer3D" parent="."]
+bus = &"SFX"
 stream = ExtResource("s_notice")
 unit_size = 12.0
 
 [node name="WindupSound" type="AudioStreamPlayer3D" parent="."]
+bus = &"SFX"
 stream = ExtResource("s_melee_windup")
 unit_size = 12.0
 
 [node name="AttackSound" type="AudioStreamPlayer3D" parent="."]
+bus = &"SFX"
 stream = ExtResource("s_melee_swing")
 unit_size = 12.0
 

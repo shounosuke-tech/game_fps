@@ -24,5 +24,6 @@ alpha_cut = 1
 texture_filter = 0
 
 [node name="Sound" type="AudioStreamPlayer" parent="."]
+bus = &"SFX"
 stream = ExtResource("2")
 volume_db = -2.0

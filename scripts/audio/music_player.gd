@@ -54,6 +54,7 @@ func current() -> AudioStream:
 func _player(stream: AudioStream) -> AudioStreamPlayer:
 	var player: AudioStreamPlayer = AudioStreamPlayer.new()
 	player.stream = stream
+	player.bus = &"Music"
 	add_child(player)
 	player.play()
 	return player

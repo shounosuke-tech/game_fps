@@ -1,6 +1,6 @@
 class_name UserSettings
 extends RefCounted
-## プレイヤーが変えられる設定（キーの割り当て、マウス感度、銃を持つ手）。PC に保存し、次の起動でも使う。
+## プレイヤーが変えられる設定（キーの割り当て、マウス感度、銃を持つ手、音楽と効果音の音量）。PC に保存し、次の起動でも使う。
 ## 調整用の基本値 (config/*.tres) とは別のもの。マウス感度は基本値に掛ける倍率として持つ。
 
 const DEFAULT_PATH: String = "user://settings.cfg"
@@ -22,6 +22,10 @@ const WHEEL_ACTIONS: Array[StringName] = [&"move_forward_alt", &"jump_alt"]
 const MOUSE_SCALE_MIN: float = 0.1
 const MOUSE_SCALE_MAX: float = 3.0
 const MOUSE_SCALE_STEP: float = 0.1
+## 音量の刻み (0〜1 を 10 段階)
+const VOLUME_STEP: float = 0.1
+const MUSIC_BUS: StringName = &"Music"
+const SFX_BUS: StringName = &"SFX"
 ## どの機器からの入力も受け付ける、という意味のデバイス番号。
 const ALL_DEVICES: int = -1
 
@@ -31,6 +35,9 @@ static var path: String = DEFAULT_PATH
 static var mouse_scale: float = 1.0
 ## 銃を左手で持つなら true (手元の絵を左右反転する)。初期は右手
 static var left_handed: bool = false
+## 音楽と効果音の音量 (0: 消す、1: そのまま)
+static var music_volume: float = 1.0
+static var sfx_volume: float = 1.0
 ## 対戦で使うキャラクター (config/versus_settings.tres の characters の番号)。キー設定の「初期設定に戻す」では変えない
 static var versus_character: int = 0
 
@@ -51,9 +58,13 @@ static func load_settings() -> void:
 	_apply_defaults()
 	var file: ConfigFile = ConfigFile.new()
 	if file.load(path) != OK:
+		apply_volumes()
 		return
 	mouse_scale = _clamp_scale(float(file.get_value("mouse", "scale", 1.0)))
 	left_handed = bool(file.get_value("view", "left_handed", false))
+	music_volume = _clamp_volume(float(file.get_value("sound", "music", 1.0)))
+	sfx_volume = _clamp_volume(float(file.get_value("sound", "sfx", 1.0)))
+	apply_volumes()
 	versus_character = maxi(int(file.get_value("versus", "character", 0)), 0)
 	for action: StringName in ACTIONS:
 		var text: String = str(file.get_value("keys", action, ""))
@@ -69,6 +80,8 @@ static func save_settings() -> void:
 	var file: ConfigFile = ConfigFile.new()
 	file.set_value("mouse", "scale", mouse_scale)
 	file.set_value("view", "left_handed", left_handed)
+	file.set_value("sound", "music", music_volume)
+	file.set_value("sound", "sfx", sfx_volume)
 	file.set_value("versus", "character", versus_character)
 	for action: StringName in ACTIONS:
 		file.set_value("keys", action, _encode(event_of(action)))
@@ -96,7 +109,36 @@ static func reset_to_defaults() -> void:
 	_apply_defaults()
 	mouse_scale = 1.0
 	left_handed = false
+	music_volume = 1.0
+	sfx_volume = 1.0
+	apply_volumes()
 	save_settings()
+
+
+static func set_music_volume(value: float) -> void:
+	music_volume = _clamp_volume(value)
+	apply_volumes()
+	save_settings()
+
+
+static func set_sfx_volume(value: float) -> void:
+	sfx_volume = _clamp_volume(value)
+	apply_volumes()
+	save_settings()
+
+
+## 音量を音の通り道 (バス) に反映する。0 なら消す。
+static func apply_volumes() -> void:
+	for pair: Array in [[MUSIC_BUS, music_volume], [SFX_BUS, sfx_volume]]:
+		var index: int = AudioServer.get_bus_index(pair[0])
+		if index < 0:
+			continue
+		AudioServer.set_bus_mute(index, pair[1] <= 0.001)
+		AudioServer.set_bus_volume_db(index, linear_to_db(maxf(pair[1], 0.001)))
+
+
+static func _clamp_volume(value: float) -> float:
+	return snappedf(clampf(value, 0.0, 1.0), VOLUME_STEP)
 
 
 static func set_left_handed(value: bool) -> void:

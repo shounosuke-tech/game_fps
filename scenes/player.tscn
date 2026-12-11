@@ -44,4 +44,5 @@ weapon = NodePath("../../Camera/Weapon")
 player = NodePath("../..")
 
 [node name="HurtSound" type="AudioStreamPlayer" parent="."]
+bus = &"SFX"
 stream = ExtResource("5")
