@@ -2237,6 +2237,12 @@ func _test_net_match() -> void:
 	var me: Player = client.local_player
 	_check("試合が始まると、人とボットで枠が埋まる", client.players.size() == 2 and host.players.size() == 2 and me != null and client.my_slot == 0 and me.simulate and not client.players[1].simulate and host.owners[0] == client.session.my_id() and host.owners[1] == VersusMain.BOT_OWNER, [client.players.size(), client.my_slot])
 	_check("選んだキャラクターで試合に出て、両方で同じに見える", host.characters[0] == 4 and client.characters[0] == 4 and me.character == versus.characters[4] and me.max_health == versus.characters[4].max_health and host.characters[1] >= 0 and host.characters[1] < versus.characters.size() and client.characters[1] == host.characters[1], [host.characters, client.characters])
+	# 持ち替えは撃たなくても、他の人の画面の体に出る。
+	var rifle: WeaponSettings = load("res://config/weapons/rifle.tres") as WeaponSettings
+	host.players[1].weapon.take(rifle, 30)
+	var shown: VersusModel = client.players[1].get_node("Model") as VersusModel
+	await _until(func() -> bool: return shown._shown_gun == rifle, 1.0)
+	_check("相手が持ち替えた銃は、撃つ前から参加者の画面に出る", shown._shown_gun == rifle and not shown._shown_holstered, shown._shown_gun)
 	UserSettings.set_versus_character(0)
 	_check("部屋の、参加者の体は入力で動く", host.players[0].local == false and host.players[0].device_input == false and host._queues.has(0), host._queues.keys())
 

@@ -172,6 +172,17 @@ func _on_loadout_changed() -> void:
 	_build_gun()
 
 
+## 手に持っている物を見せる (通信で届いた物)。gun が null なら銃をしまって拳を構える。
+func show_held(gun: WeaponSettings) -> void:
+	if gun == null:
+		_shown_holstered = true
+		return
+	_shown_holstered = false
+	if gun != _shown_gun:
+		_shown_gun = gun
+		_build_gun()
+
+
 ## 撃った、殴った、蹴った様子を見せる。gun が null なら素手の技。
 func _on_fire_shown(gun: WeaponSettings, melee: Weapon.Melee) -> void:
 	if gun == null:

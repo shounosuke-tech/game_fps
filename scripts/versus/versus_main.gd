@@ -559,6 +559,24 @@ func _fire_code(weapon: Weapon) -> int:
 	return maxi(settings.weapons.find(weapon.settings), 0)
 
 
+## 手に持っている物を通信で伝える番号。銃なら settings.weapons の番号、銃をしまっていれば -1。
+func _held_code(weapon: Weapon) -> int:
+	if weapon.holstered:
+		return -1
+	return maxi(settings.weapons.find(weapon.settings), 0)
+
+
+## 参加者: 他の人が手に持っている物を、体の絵に持たせる。
+func _show_held(slot: int, code: int) -> void:
+	var model: VersusModel = players[slot].get_node_or_null("Model") as VersusModel
+	if model == null:
+		return
+	if code < 0:
+		model.show_held(null)
+	elif code < settings.weapons.size():
+		model.show_held(settings.weapons[code])
+
+
 func _show_remote_fire(slot: int, code: int) -> void:
 	var weapon: Weapon = players[slot].weapon
 	if code < 0:
@@ -797,7 +815,7 @@ func _send_snapshot(now: float) -> void:
 	for slot: int in players.size():
 		var player: Player = players[slot]
 		var ack: int = _queues[slot].last_seq if _queues.has(slot) else -1
-		bodies.append([player.global_position, player.yaw, player.pitch, player.body_height(), player.health, _lives[slot], ack])
+		bodies.append([player.global_position, player.yaw, player.pitch, player.body_height(), player.health, _lives[slot], ack, _held_code(player.weapon)])
 	session.send(0, "snap", [now, rules.time_left, bodies], false)
 
 
@@ -1012,6 +1030,8 @@ func _client_snapshot(data: Array) -> void:
 			continue
 		if slot != my_slot:
 			_histories[slot].add(PoseHistory.Pose.new(server_time, body[0], body[1], body[2], body[3], int(body[4]) > 0, life))
+			if body.size() > 7:
+				_show_held(slot, int(body[7]))
 		if life != _lives[slot]:
 			continue
 		player.apply_server_health(body[4])

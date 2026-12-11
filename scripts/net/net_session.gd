@@ -5,7 +5,7 @@ extends Node
 ## この節より下に、専用の通信の仕組み (MultiplayerAPI) を置く。同じプログラムに部屋と参加者を並べて試験できる。
 
 ## 参加者が、同じゲームの同じ版かを確かめる文字列。中身が変わったら上げる
-const VERSION: String = "c1-1"
+const VERSION: String = "c1-2"
 const SERVER_ID: int = 1
 
 signal peer_joined(id: int)
