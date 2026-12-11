@@ -402,15 +402,46 @@ func _sniper(frame: String, hands: bool) -> GunModel:
 # --- 素手 ---------------------------------------------------------------
 
 
-func _fist(m: GunModel, center: Vector3, degrees: Vector3) -> void:
-	m.at(center, degrees)
-	m.box("glove", Vector3(0, 0, 0), Vector3(0.07, 0.06, 0.08))
+## 握った拳と、カメラの方へ伸びる腕。拳の向きで、x が指の付け根の向き、y が手の甲の向き、z が親指と反対の側。
+## degrees は (拳の軸のひねり, 内側へ向ける角度, 上へ向ける角度)。
+## side は右手なら 1、左手なら -1 (親指の側を反対にする)。
+## 指4本は、付け根の関節、曲げた中ほど、握り込んだ先の3つに分けて、指の間に線が出るようにする。
+func _fist(m: GunModel, center: Vector3, degrees: Vector3, side: float) -> void:
+	# 拳の軸でひねり (x)、上へ向け (z)、内側へ向ける (y) の順に回す。
+	var turn: Basis = Basis(Vector3.UP, deg_to_rad(degrees.y)) * Basis(Vector3.BACK, deg_to_rad(degrees.z)) * Basis(Vector3.RIGHT, deg_to_rad(degrees.x))
+	m.frame = Transform3D(turn, center)
+	# 手の甲と手のひら
+	m.box("glove", Vector3(-0.005, 0.0, 0.0), Vector3(0.07, 0.05, 0.078))
 	for i: int in 4:
-		m.box("glove", Vector3(0.036, 0.012, -0.03 + i * 0.02), Vector3(0.02, 0.022, 0.018))
-	m.box("glove", Vector3(0.02, -0.022, -0.035), Vector3(0.04, 0.018, 0.02))
-	m.box("glove", Vector3(-0.14, -0.01, 0.0), Vector3(0.2, 0.06, 0.065))
+		var z: float = (0.03 - i * 0.02) * side
+		var length: float = 0.026 - absf(i - 1.2) * 0.003
+		# 付け根の関節 (拳の正面の出っ張り)
+		m.box("glove", Vector3(0.042, 0.012, z), Vector3(length, 0.034, 0.0185))
+		# 曲げた中ほど
+		m.box("glove", Vector3(0.042, -0.024, z), Vector3(0.022, 0.03, 0.0185))
+		# 手のひらへ握り込んだ指先
+		m.box("glove", Vector3(0.022, -0.04, z), Vector3(0.024, 0.016, 0.0185))
+	# 親指: 付け根から、指の中ほどの前へ横に回す。
+	m.box("glove", Vector3(0.012, -0.022, -0.042 * side), Vector3(0.04, 0.026, 0.02), Vector3(0, 20 * side, 0))
+	m.box("glove", Vector3(0.056, -0.03, -0.024 * side), Vector3(0.018, 0.018, 0.04))
+	# 手首の袖口と腕
+	m.box("black", Vector3(-0.046, -0.002, 0.0), Vector3(0.016, 0.06, 0.082))
+	m.box("glove", Vector3(-0.2, -0.004, 0.0), Vector3(0.3, 0.056, 0.068))
 	m.at(Vector3.ZERO)
 
+
+## 構えた右の拳の [位置, 回転 (度)]。親指を上にした縦の拳で、手のひらが画面の中央を向く
+const FIST_GUARD_AT: Array = [Vector3(0.2, -0.065, 0.1), Vector3(10, 45, 25)]
+## 殴った右の拳
+const FIST_PUNCH_AT: Array = [Vector3(0.3, -0.035, 0.035), Vector3(-10, 15, 25)]
+
+
+
+## 構えた右の拳の置き方。蹴るときは、足が見えるように両手を広げて下げる。
+func _guard(frame: int) -> Array:
+	if frame == 2:
+		return [FIST_GUARD_AT[0] + Vector3(0.0, -0.025, 0.04), FIST_GUARD_AT[1]]
+	return FIST_GUARD_AT
 
 func _make_fists() -> void:
 	var sheet: Image = Image.create_empty(W * 3, H, false, Image.FORMAT_RGBA8)
@@ -418,18 +449,22 @@ func _make_fists() -> void:
 	for i: int in 3:
 		var m: GunModel = GunModel.new()
 		if i == 1:
-			# 右の拳を画面の中央へ突き出す。
-			_fist(m, Vector3(0.22, -0.05, 0.05), Vector3(0, 12, 5))
+			# 右の拳を画面の中央へ突き出す (手の甲を上にひねる)。
+			_fist(m, FIST_PUNCH_AT[0], FIST_PUNCH_AT[1], 1.0)
 		else:
-			_fist(m, Vector3(0.18, -0.12, 0.11), Vector3(0, 18, 10))
-		_fist(m, Vector3(0.18, -0.12, -0.11), Vector3(0, -18, -10))
+			_fist(m, _guard(i)[0], _guard(i)[1], 1.0)
+		# 左の拳は構えたまま (右の拳を左右反転した置き方)。
+		_fist(m, _guard(i)[0] * Vector3(1, 1, -1), _guard(i)[1] * Vector3(-1, -1, 1), -1.0)
 		if i == 2:
-			# 足を下から突き出す。
-			m.at(Vector3(0.34, -0.2, 0.02), Vector3(0, 0, 30))
-			m.box("black", Vector3(0.0, 0.0, 0), Vector3(0.1, 0.05, 0.09))
-			m.box("black", Vector3(-0.005, -0.03, 0), Vector3(0.11, 0.012, 0.095))
-			m.box("glove", Vector3(-0.12, -0.02, 0), Vector3(0.2, 0.09, 0.09))
+			# 足を下から前へ突き出す。靴の甲と靴底、ズボンの脚。
+			m.at(Vector3(0.34, -0.13, 0.0), Vector3(0, 0, 35))
+			m.box("black", Vector3(0.02, 0.0, 0), Vector3(0.2, 0.06, 0.09))
+			m.cylinder("black", Vector3(0.12, -0.005, 0), 0.03, 0.045, Vector3(90, 0, 0))
+			m.box("wood", Vector3(0.03, -0.036, 0), Vector3(0.25, 0.014, 0.096))
+			m.box("black", Vector3(-0.05, 0.05, 0), Vector3(0.08, 0.06, 0.085))
+			m.box("metal", Vector3(-0.2, 0.04, 0), Vector3(0.26, 0.1, 0.11))
 			m.at(Vector3.ZERO)
+		m.near = NEAR
 		var image: Image = m.render(W, H, camera, FOCAL)
 		sheet.blit_rect(image, Rect2i(0, 0, W, H), Vector2i(W * i, 0))
 	sheet.save_png(DIR + "fists_view.png")

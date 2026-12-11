@@ -352,7 +352,8 @@ func _test_ads() -> void:
 	var zoom: float = weapon.settings.ads_zoom
 	var expected_fov: float = rad_to_deg(2.0 * atan(tan(deg_to_rad(base_fov) * 0.5) / zoom))
 	_check("右クリックの間は拡大する", absf(camera.fov - expected_fov) < 0.5, [camera.fov, expected_fov])
-	_check("のぞき込むと銃が持ち上がる", is_equal_approx(gun_y - gun.position.y, weapon.settings.ads_gun_raise), gun.position.y)
+	var ads_sprite: Sprite2D = weapon.get_node("View/Gun/AdsSprite") as Sprite2D
+	_check("のぞき込むと、照準器を構えた絵になる", ads_sprite.visible and not (weapon.get_node("View/Gun/Sprite") as Sprite2D).visible, ads_sprite.visible)
 	yaw = _player.yaw
 	_player.look(Vector2(100, 0))
 	var aim_turn: float = absf(angle_difference(yaw, _player.yaw))
@@ -738,6 +739,7 @@ func _test_shooting() -> void:
 	var weapon: Weapon = _player.get_node("Camera/Weapon") as Weapon
 	var camera: Camera3D = _player.get_node("Camera") as Camera3D
 	var target: Target = root.find_child("Target1", true, false) as Target
+	var full: int = weapon.settings.magazine_size
 	_player.pitch = atan2(0.96 - 1.6, 6.0)
 	await _seconds(0.1)
 	var pitch_before: float = camera.global_rotation.x
@@ -747,7 +749,7 @@ func _test_shooting() -> void:
 		await physics_frame
 		await process_frame
 		highest = maxf(highest, camera.global_rotation.x)
-	_check("1クリックで1発、的に当たる", weapon.state.ammo == 7 and target.health == 66, target.health)
+	_check("1クリックで1発、的に当たる", weapon.state.ammo == full - 1 and target.health == 66, target.health)
 	_check("反動で視点が跳ね上がる", highest > pitch_before + deg_to_rad(1.0), rad_to_deg(highest - pitch_before))
 	await _seconds(0.6)
 	var left: float = rad_to_deg(camera.global_rotation.x - pitch_before)
@@ -755,17 +757,17 @@ func _test_shooting() -> void:
 	for i: int in 2:
 		_click()
 		await _seconds(0.5)
-	_check("3発で倒れる", target.health == 0 and weapon.state.ammo == 5, target.health)
+	_check("3発で倒れる", target.health == 0 and weapon.state.ammo == full - 3, target.health)
 	_click()
 	await _seconds(0.2)
-	_check("倒れた的には当たらない", target.health == 0 and weapon.state.ammo == 4, weapon.state.ammo)
+	_check("倒れた的には当たらない", target.health == 0 and weapon.state.ammo == full - 4, weapon.state.ammo)
 	await _seconds(2.0)
 	_check("的が起き上がる", target.health == 100, target.health)
 	_player.yaw = 0.15
 	await _seconds(0.1)
 	_click()
 	await _seconds(0.2)
-	_check("照準を外すと当たらない", target.health == 100 and weapon.state.ammo == 3, target.health)
+	_check("照準を外すと当たらない", target.health == 100 and weapon.state.ammo == full - 5, target.health)
 	weapon.state.ammo = 1
 	_click()
 	await _seconds(0.5)
@@ -773,7 +775,7 @@ func _test_shooting() -> void:
 	_click()
 	await _seconds(0.1)
 	_check("残弾0で撃つとリロードが始まる", weapon.state.is_reloading(), weapon.state.reload_left)
-	await _seconds(weapon.settings.reload_time)
+	await _seconds(weapon.settings.reload_time + weapon.settings.empty_reload_extra)
 	_check("リロード後は満タンで、勝手に撃たない", weapon.state.ammo == weapon.settings.magazine_size, weapon.state.ammo)
 
 
@@ -1255,7 +1257,7 @@ func _test_stage_flow() -> void:
 	await _seconds(0.4)
 	var camera: Camera3D = _stage_player().get_node("Camera") as Camera3D
 	_check("倒れると視点が下がって傾く", camera.global_position.y < 0.5 and absf(camera.global_rotation.z) > 0.5, camera.global_position.y)
-	_check("倒れると動けず、撃てない", _stage_player().velocity.length() < 0.5 and weapon.state.ammo == 7, weapon.state.ammo)
+	_check("倒れると動けず、撃てない", _stage_player().velocity.length() < 0.5 and weapon.state.ammo == weapon.settings.magazine_size - 1, weapon.state.ammo)
 	_check("死亡の表示が出る", result.visible and (result.get_node("Title") as Label).text not in ["", "RESULT_DEATH"], (result.get_node("Title") as Label).text)
 	Input.action_release("move_forward")
 	var waited: float = 0.4 + await _wait_restart(old_id, 3.0)
@@ -1263,7 +1265,7 @@ func _test_stage_flow() -> void:
 	await _seconds(0.2)
 	weapon = _stage_player().get_node("Camera/Weapon") as Weapon
 	var enemy: Enemy = current_scene.get_node("World/Enemy") as Enemy
-	_check("体力、残弾、敵、時間が元に戻る", _stage_player().health == 100 and weapon.state.ammo == 8 and enemy.health == enemy.settings.max_health and float(current_scene.get("play_time")) < 0.5, current_scene.get("play_time"))
+	_check("体力、残弾、敵、時間が元に戻る", _stage_player().health == 100 and weapon.state.ammo == weapon.settings.magazine_size and enemy.health == enemy.settings.max_health and float(current_scene.get("play_time")) < 0.5, current_scene.get("play_time"))
 
 	# 死亡 → クリック
 	old_id = current_scene.get_instance_id()
@@ -1274,7 +1276,7 @@ func _test_stage_flow() -> void:
 	_check("クリックですぐ再開する", waited < 1.0, waited)
 	await _seconds(0.3)
 	weapon = _stage_player().get_node("Camera/Weapon") as Weapon
-	_check("再開のクリックで弾が出ない", weapon.state.ammo == 8, weapon.state.ammo)
+	_check("再開のクリックで弾が出ない", weapon.state.ammo == weapon.settings.magazine_size, weapon.state.ammo)
 
 	# 敵を倒さずに出口へ走る。敵は実際に攻撃してくる。
 	# 出口の動作を見るための確認なので、途中で倒れないよう弾を弱める。
@@ -1306,7 +1308,7 @@ func _test_stage_flow() -> void:
 	await _wait_restart(old_id, 2.0)
 	await _seconds(0.3)
 	weapon = _stage_player().get_node("Camera/Weapon") as Weapon
-	_check("クリックでもう一度遊べる", current_scene.get_instance_id() != old_id and not paused and weapon.state.ammo == 8, paused)
+	_check("クリックでもう一度遊べる", current_scene.get_instance_id() != old_id and not paused and weapon.state.ammo == weapon.settings.magazine_size, paused)
 
 	# 倒した敵は戻らない
 	(current_scene.get_node("World/Enemy") as Enemy).take_damage(1000)
@@ -1433,7 +1435,7 @@ func _test_stage_01() -> void:
 			_check("敵が床に立って待機している", false, enemy.get_path())
 	_click()
 	await _seconds(0.1)
-	_check("銃を拾うまで撃てない", player.weapon.state.ammo == 8 and not player.weapon.equipped, player.weapon.state.ammo)
+	_check("銃を拾うまで撃てない", player.weapon.state.ammo == player.weapon.settings.magazine_size and not player.weapon.equipped, player.weapon.state.ammo)
 
 	# 部屋1: 立ったままでは通れず、動作を使えば通れる。
 	_check("跳ばないと段を越えられない", not await _walk_to(0, -1, 2.0), player.global_position)
@@ -1493,7 +1495,7 @@ func _test_stage_01() -> void:
 	hint = current_scene.get_node("HintLayer/Label") as Label
 	var facing: Vector2 = Vector2(-sin(player.yaw), -cos(player.yaw))
 	_check("最後に開けた扉の先 (部屋4への通路) から、先を向いて再開する", Vector2(player.global_position.x - 9.25, player.global_position.z + 54.5).length() < 0.5 and facing.x > 0.99, [player.global_position, facing])
-	_check("再開しても銃を持っている", player.weapon.equipped and player.weapon.state.ammo == 8, player.weapon.equipped)
+	_check("再開しても銃を持っている", player.weapon.equipped and player.weapon.state.ammo == player.weapon.settings.magazine_size, player.weapon.equipped)
 	_check("再開すると体力は満タン、予備の弾は扉を開けた時点の数", player.health == 100 and player.weapon.state.reserve == reserve_at_door, [player.health, player.weapon.state.reserve, reserve_at_door])
 	_check("再開しても、拾った物は戻らない", not stage.get_node("Room2Storage").has_node("Ammo1") and stage.get_node("Room3Changing").has_node("Ammo1"), "")
 	_check("開けた扉は開いたまま", (stage.get_node("Room2Storage/Door") as StageDoor).is_open and (stage.get_node("Room3Changing/Door") as StageDoor).is_open, "")

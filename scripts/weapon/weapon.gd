@@ -44,8 +44,6 @@ const RELOAD_LOWER: float = 14.0
 const ADS_SHIFT: Vector2 = Vector2(-30, 40)
 ## のぞき込んだ絵が下から上がってくる量 (ドット)
 const ADS_RISE: float = 50.0
-## 1人用の射的銃 (絵の中心を置く銃) の、手元の位置
-const CENTERED_REST: Vector2 = Vector2(160, 156)
 ## 左利きの設定で、手元の画面を左右反転する変換
 const MIRROR: Transform2D = Transform2D(Vector2(-1, 0), Vector2(0, 1), Vector2(320, 0))
 
@@ -98,8 +96,6 @@ var _reload_marks: int = 0
 var _reload_from_empty: bool = false
 ## 前の更新の弾倉の弾 (1発ずつ込める銃で、込めた音を鳴らすため)
 var _last_ammo: int = 0
-## 手元の銃の基準の位置
-var _gun_base: Vector2 = CENTERED_REST
 ## リロードの終わりの音をつないだ弾の状態
 var _watched: WeaponState
 
@@ -108,7 +104,6 @@ var _watched: WeaponState
 @onready var _gun: Node2D = $View/Gun
 @onready var _sprite: Sprite2D = $View/Gun/Sprite
 @onready var _ads_sprite: Sprite2D = $View/Gun/AdsSprite
-@onready var _default_texture: Texture2D = _sprite.texture
 @onready var _flash: Sprite2D = $View/Gun/Flash
 @onready var _light: OmniLight3D = $MuzzleLight
 @onready var _shoot_sound: AudioStreamPlayer = $ShootSound
@@ -189,8 +184,6 @@ func _process(delta: float) -> void:
 	_sprite.visible = true
 	if holstered:
 		_pose_fists(drop)
-	elif settings.view_frames <= 1:
-		_pose_centered(drop)
 	else:
 		_pose_full(drop)
 
@@ -200,15 +193,7 @@ func _pose_fists(drop: float) -> void:
 	_sprite.frame = FIST_IDLE
 	if _melee_frame_left > 0.0:
 		_sprite.frame = FIST_KICK if last_melee == Melee.KICK else FIST_PUNCH
-	_gun.position = (_gun_base + Vector2(0.0, drop - _jab)).round()
-
-
-## 絵の中心を置く銃 (1人用の射的銃)。リロード中は下げ、のぞき込むと持ち上げる。
-func _pose_centered(drop: float) -> void:
-	drop = maxf(drop, minf(sin(state.reload_progress() * PI) * 2.0, 1.0) * RELOAD_DROP)
-	var raise: float = settings.ads_gun_raise * _player.aim_amount
-	_gun.position = (_gun_base + Vector2(0.0, _kick + drop - raise - _jab)).round()
-	_flash.position = settings.muzzle_point
+	_gun.position = Vector2(0.0, drop - _jab).round()
 
 
 ## 画面全体の絵を並べた銃。撃つ、ポンプやボルト、リロードの場面に合わせて絵を選ぶ。
@@ -245,7 +230,7 @@ func _pose_full(drop: float) -> void:
 	else:
 		offset += ADS_SHIFT * minf(aim / 0.5, 1.0)
 		_flash.position = settings.muzzle_point
-	_gun.position = (_gun_base + offset).round()
+	_gun.position = offset.round()
 
 
 func equip() -> void:
@@ -327,7 +312,7 @@ func _show_current() -> void:
 	if holstered:
 		_set_view(fist_settings.view_texture, 3)
 		return
-	_set_view(settings.view_texture if settings.view_texture else _default_texture, settings.view_frames)
+	_set_view(settings.view_texture, settings.view_frames)
 	_ads_sprite.texture = settings.ads_texture
 	var sound: AudioStream = settings.shoot_sound if settings.shoot_sound else _default_shoot
 	_shoot_sound.stream = sound
@@ -335,13 +320,11 @@ func _show_current() -> void:
 	_cycle_sound.stream = settings.cycle_sound
 
 
-## 手元の絵を変える。frames が 1 なら絵の中心を手元の位置に、2以上なら画面全体の絵として左上に置く。
+## 手元の絵 (画面全体の絵を frames 枚並べた物) を変える。
 func _set_view(texture: Texture2D, frames: int) -> void:
 	_sprite.texture = texture
 	_sprite.hframes = frames
 	_sprite.frame = 0
-	_sprite.centered = frames <= 1
-	_gun_base = CENTERED_REST if frames <= 1 else Vector2.ZERO
 
 
 ## 手に持っている銃の弾の状態が入れ替わったら、リロードの終わりの音をつなぎ直す。
@@ -592,7 +575,7 @@ func _is_protected(collider: Object) -> bool:
 
 ## 手元の画面で、排莢口から薬莢を飛ばす。自分の銃だけ。
 func _eject() -> void:
-	if not _player.local or settings.casing_texture == null or settings.view_frames <= 1 or not _gun.visible:
+	if not _player.local or settings.casing_texture == null or not _gun.visible:
 		return
 	var casing: Casing = Casing.new()
 	_view.add_child(casing)

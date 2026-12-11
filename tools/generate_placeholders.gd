@@ -13,7 +13,6 @@ const TEAL: Color = Color("4fb8a8")
 
 
 func _initialize() -> void:
-	_gun()
 	_flash()
 	_target()
 	_enemy()
@@ -49,27 +48,6 @@ func _initialize() -> void:
 func _rect(image: Image, x: int, y: int, w: int, h: int, fill: Color, outline: Color = DARK) -> void:
 	image.fill_rect(Rect2i(x, y, w, h), outline)
 	image.fill_rect(Rect2i(x + 1, y + 1, w - 2, h - 2), fill)
-
-
-## 後ろから見た射的銃と、それを握る両手。
-func _gun() -> void:
-	var g: Image = Image.create_empty(64, 60, false, Image.FORMAT_RGBA8)
-	_rect(g, 27, 2, 10, 12, MID)
-	_rect(g, 30, 0, 4, 5, RED)
-	_rect(g, 24, 10, 16, 16, MID)
-	g.fill_rect(Rect2i(25, 11, 3, 14), CREAM)
-	g.fill_rect(Rect2i(36, 11, 3, 14), SHADE)
-	_rect(g, 22, 22, 20, 14, YELLOW)
-	g.fill_rect(Rect2i(23, 33, 18, 2), RED)
-	_rect(g, 24, 18, 5, 6, SHADE)
-	_rect(g, 35, 18, 5, 6, SHADE)
-	_rect(g, 26, 34, 12, 26, SHADE)
-	for side: int in 2:
-		for finger: int in 4:
-			var x: int = 14 + finger if side == 0 else 34 - finger
-			_rect(g, x, 33 + finger * 5, 16, 7, CREAM)
-		_rect(g, 8 if side == 0 else 40, 48, 16, 12, CREAM)
-	g.save_png("res://assets/sprites/placeholder_gun.png")
 
 
 func _flash() -> void:

@@ -1,16 +1,15 @@
 class_name WeaponSettings
 extends Resource
-## 銃の性能と手応えを決める数値。1人用の射的銃は config/gun_settings.tres、対戦の銃は config/weapons/*.tres。
+## 銃の性能と手応えを決める数値。config/weapons/*.tres (1人用もハンドガンを使う)。
 
 ## 画面に出す名前の翻訳キー
-@export var name_key: String = "WEAPON_GALLERY"
-## 手元に見える銃の絵。view_frames が 1 なら絵の中心を銃の位置に置く (1人用の射的銃)。
-## 2以上なら、画面全体 (320x180) の絵を横に並べた物で、順に 構え、撃った瞬間、ポンプやボルト、リロードで弾倉を抜いた所、入れる所
+@export var name_key: String = ""
+## 手元に見える銃の絵。画面全体 (320x180) の絵を横に view_frames 枚並べた物 (構え、撃つ、ポンプやボルト、弾倉を抜く、入れる)。
 @export var view_texture: Texture2D
-@export_range(1, 8) var view_frames: int = 1
-## のぞき込んだときの絵 (画面全体)。空なら、手元の絵を持ち上げる
+@export_range(1, 8) var view_frames: int = 5
+## のぞき込んだときの絵 (画面全体)。空なら、構えの絵を画面の中央の下へ寄せる
 @export var ads_texture: Texture2D
-## 銃口の画面での位置 (発射炎を出す所)。view_frames が 1 なら絵の中心からの位置
+## 銃口の画面での位置 (発射炎を出す所)
 @export var muzzle_point: Vector2 = Vector2(0, -32)
 ## のぞき込んだときの銃口の画面での位置
 @export var ads_muzzle_point: Vector2 = Vector2(160, 97)
@@ -100,8 +99,6 @@ extends Resource
 @export_range(0.01, 0.5, 0.01) var ads_time: float = 0.12
 ## のぞき込んでいる間の反動の倍率。小さいほど反動が軽い
 @export_range(0.0, 1.0, 0.05) var ads_recoil_multiplier: float = 0.5
-## のぞき込んだとき、手元の銃を持ち上げる量 (ドット)
-@export_range(0.0, 100.0, 1.0) var ads_gun_raise: float = 20.0
 ## のぞき込んでいる間の移動の速さの倍率 (プレイヤーののぞき込み中の速さに掛ける)
 @export_range(0.1, 1.0, 0.05) var ads_move_multiplier: float = 1.0
 ## のぞき込むとスコープの丸い枠を出すなら true

@@ -48,6 +48,5 @@ gun_kick = 30.0
 ads_zoom = 4.0
 ads_time = 0.2
 ads_recoil_multiplier = 0.6
-ads_gun_raise = 60.0
 ads_move_multiplier = 0.6
 scope = true

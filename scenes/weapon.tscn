@@ -1,9 +1,8 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/weapon/weapon.gd" id="1"]
-[ext_resource type="Resource" path="res://config/gun_settings.tres" id="2"]
+[ext_resource type="Resource" path="res://config/weapons/handgun.tres" id="2"]
 [ext_resource type="Resource" path="res://config/fist_settings.tres" id="fists"]
-[ext_resource type="Texture2D" path="res://assets/sprites/placeholder_gun.png" id="3"]
 [ext_resource type="Texture2D" path="res://assets/sprites/placeholder_flash.png" id="4"]
 [ext_resource type="AudioStream" path="res://assets/sounds/placeholder_shoot.wav" id="s_shoot"]
 [ext_resource type="AudioStream" path="res://assets/sounds/placeholder_hit.wav" id="s_hit"]
@@ -30,7 +29,6 @@ omni_range = 9.0
 [node name="View" type="CanvasLayer" parent="."]
 
 [node name="Gun" type="Node2D" parent="View"]
-position = Vector2(160, 156)
 
 [node name="Flash" type="Sprite2D" parent="View/Gun"]
 visible = false
@@ -38,7 +36,7 @@ position = Vector2(0, -32)
 texture = ExtResource("4")
 
 [node name="Sprite" type="Sprite2D" parent="View/Gun"]
-texture = ExtResource("3")
+centered = false
 
 [node name="AdsSprite" type="Sprite2D" parent="View/Gun"]
 visible = false
