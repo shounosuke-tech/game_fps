@@ -12,6 +12,9 @@ signal fired
 signal loadout_changed
 ## 蹴って相手を押し飛ばしたとき。通信で、押された人の画面へ伝えるために使う。
 signal pushed(target: Player, push: Vector3)
+## 撃った、殴った、蹴った様子を体の見た目に出すとき。自分で撃ったときと、他の人が撃ったと届いたときの両方。
+## gun が null なら素手の技 (melee)。
+signal fire_shown(gun: WeaponSettings, melee: Melee)
 
 ## 素手の技
 enum Melee { NONE, PUNCH, KICK }
@@ -425,6 +428,7 @@ func _fire() -> void:
 		damaged = damaged or result[0]
 		downed = downed or result[1]
 		weak = weak or result[2]
+	fire_shown.emit(settings, Melee.NONE)
 	fired.emit()
 
 	if _player.local:
@@ -458,6 +462,7 @@ func cast(from: Vector3, to: Vector3, mask: int) -> Dictionary:
 
 ## 通信: 他の人が撃った様子 (音と光) だけを出す。gun が null なら素手の技 (melee)。
 func show_remote_fire(gun: WeaponSettings, melee: Melee = Melee.NONE) -> void:
+	fire_shown.emit(gun, melee)
 	if gun == null:
 		_shoot_sound_3d.stream = fist_settings.kick_sound if melee == Melee.KICK else fist_settings.punch_sound
 		_shoot_sound_3d.play()
@@ -536,6 +541,7 @@ func _swing(melee: Melee) -> void:
 	var reach: float = fist_settings.kick_range if kick else fist_settings.punch_range
 	var hit: Dictionary = _resolve(from, from + aim * reach)
 	fired.emit()
+	fire_shown.emit(null, melee)
 	var sound: AudioStream = fist_settings.kick_sound if kick else fist_settings.punch_sound
 	if _player.local:
 		_melee_sound.stream = sound

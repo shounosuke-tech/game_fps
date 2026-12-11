@@ -1,9 +1,8 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="1"]
 [ext_resource type="Script" path="res://scripts/enemy/hitbox.gd" id="2"]
-[ext_resource type="Script" path="res://scripts/versus/versus_body.gd" id="3"]
-[ext_resource type="Texture2D" path="res://assets/sprites/placeholder_versus_body.png" id="4"]
+[ext_resource type="Script" path="res://scripts/versus/versus_model.gd" id="3"]
 [ext_resource type="Resource" path="res://config/weapons/handgun.tres" id="handgun"]
 
 [sub_resource type="SphereShape3D" id="head"]
@@ -36,13 +35,7 @@ script = ExtResource("2")
 [node name="Shape" type="CollisionShape3D" parent="Body"]
 shape = SubResource("body")
 
-[node name="Sprite" type="Sprite3D" parent="."]
-pixel_size = 0.0375
-billboard = 2
-alpha_cut = 1
-texture_filter = 0
-texture = ExtResource("4")
-hframes = 2
+[node name="Model" type="Node3D" parent="."]
 script = ExtResource("3")
 
 [node name="Weapon" parent="Camera" index="0"]

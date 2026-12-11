@@ -63,6 +63,8 @@ func _run() -> void:
 	await _test_versus_combat()
 	await _test_weapons_in_hand()
 	await _test_gun_view()
+	_test_body_pose()
+	await _test_versus_model()
 	# 音の再生中に終了するとエラーになるため、片付けて音声処理を待つ。
 	_player.queue_free()
 	for child: Node in root.get_children():
@@ -1808,6 +1810,56 @@ func _test_weapons_in_hand() -> void:
 	me.queue_free()
 	target.queue_free()
 	await _seconds(0.3)
+
+
+## 立体の体の姿勢: 頭が当たり判定と同じ高さで、足が床に着く。歩く、蹴る、倒れる。
+func _test_body_pose() -> void:
+	var pose: BodyPose = BodyPose.new()
+	pose.head_height = 1.6
+	pose.solve()
+	_check("立った体は、頭が当たり判定の高さで、両足が床に着く", absf(pose.solved_head_height() - 1.6) < 0.001 and absf(pose.foot_height(0)) < 0.01 and absf(pose.foot_height(1)) < 0.01, [pose.solved_head_height(), pose.foot_height(0)])
+	pose.head_height = 0.9
+	pose.crouch = 1.0
+	pose.solve()
+	_check("しゃがむと膝を曲げて腰を下げ、頭は当たり判定の高さ、足は床", absf(pose.solved_head_height() - 0.9) < 0.001 and absf(pose.foot_height(0)) < 0.01 and pose.torso_pitch < 0.0, [pose.solved_head_height(), pose.foot_height(0), pose.hip_height])
+	pose.head_height = 1.6
+	pose.crouch = 0.0
+	pose.walk_amount = 1.0
+	pose.walk_phase = PI * 0.5
+	pose.solve()
+	_check("歩くと左右の腿を反対に振る", pose.thigh[0] > 0.2 and pose.thigh[1] < -0.2, pose.thigh)
+	pose.walk_amount = 0.0
+	pose.holstered = true
+	pose.kick = 0.5
+	pose.solve()
+	_check("蹴ると右の腿を前へ上げ、膝を伸ばす", pose.thigh[0] > deg_to_rad(80.0) and absf(pose.knee[0]) < 0.01, [pose.thigh[0], pose.knee[0]])
+	pose.kick = 0.0
+	pose.punch = 0.5
+	pose.solve()
+	_check("殴ると右の拳が前へ出る", pose.hands[0].z < BodyPose.FIST_HANDS[0].z - 0.3, pose.hands[0])
+	pose.punch = 0.0
+	pose.down = 1.0
+	pose.solve()
+	_check("倒れると後ろへ 90 度倒れ、腕を体の横へ下ろす", is_equal_approx(pose.fall, deg_to_rad(90.0)) and pose.hands[0].is_equal_approx(BodyPose.DOWN_HANDS[0]), pose.fall)
+
+
+## 対戦の体の見た目: 頭が当たり判定の頭と重なり、しゃがんでも合う。自分の体は自分には見えない。
+func _test_versus_model() -> void:
+	await _place(Vector3(4, 0.05, 8))
+	var other: Player = _spawn_versus(Vector3(0, 0.05, 6), false)
+	await _seconds(0.3)
+	var model: VersusModel = other.get_node("Model") as VersusModel
+	var head: Node3D = other.get_node("Head") as Node3D
+	_check("立った相手の頭の絵は、当たり判定の頭と重なる", model.head_center().distance_to(head.global_position) < 0.05 and model.visible, [model.head_center(), head.global_position])
+	other.input.crouch = true
+	await _seconds(0.5)
+	_check("しゃがんでも、頭の絵は当たり判定の頭と重なる", model.head_center().distance_to(head.global_position) < 0.05 and head.global_position.y < other.global_position.y + 1.0, [model.head_center(), head.global_position])
+	other.input.crouch = false
+	other.local = true
+	await _seconds(0.05)
+	_check("自分の体は自分には見えない", not model.visible, model.visible)
+	other.queue_free()
+	await _seconds(0.1)
 
 
 ## W-3: 手元の絵 (画面全体の5枚)、撃った絵、薬莢、リロードの絵、左利きの反転。
