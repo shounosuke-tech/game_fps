@@ -661,6 +661,12 @@ func _test_ballistics() -> void:
 	_check("1人用のハンドガンは遠くても威力が落ちない", Ballistics.falloff(solo_handgun, 90.0) == 1.0, Ballistics.falloff(solo_handgun, 90.0))
 	var aim: Vector3 = Vector3(0.3, -0.2, -1.0).normalized()
 	_check("ばらつきが 0 なら、狙った向きへ飛ぶ", Ballistics.spread_direction(aim, 0.0, 5) == aim, "")
+	var rifle_gun: WeaponSettings = load("res://config/weapons/rifle.tres") as WeaponSettings
+	var hip_spreads: Array[float] = []
+	for gun_name: String in ["handgun", "smg", "laser", "ricochet", "cutter"]:
+		hip_spreads.append((load("res://config/weapons/%s.tres" % gun_name) as WeaponSettings).hip_spread)
+	_check("腰だめでは、どの銃も弾が散り、アサルトライフルは特に広い", hip_spreads.min() >= 1.0 and rifle_gun.hip_spread > hip_spreads.max(), [hip_spreads, rifle_gun.hip_spread])
+	_check("のぞき込みの途中は、散る角度が徐々に狭まる", Weapon.spread_at(rifle_gun, 0.0) == rifle_gun.hip_spread and is_equal_approx(Weapon.spread_at(rifle_gun, 0.5), (rifle_gun.hip_spread + rifle_gun.ads_spread) / 2.0) and is_equal_approx(Weapon.spread_at(rifle_gun, 1.0), rifle_gun.ads_spread), Weapon.spread_at(rifle_gun, 0.5))
 	var widest: float = 0.0
 	var different: bool = false
 	for shot: int in 200:

@@ -480,7 +480,7 @@ func _fire() -> void:
 	# カメラは描画のたびに動くので、物理の更新の時点の目の位置と向きを、体から直接もらう。
 	var from: Vector3 = _player.eye_position()
 	var aim: Vector3 = _player.aim_direction()
-	var spread: float = settings.ads_spread if _player.is_aiming else settings.hip_spread
+	var spread: float = spread_at(settings, _player.aim_amount)
 	var damaged: bool = false
 	var downed: bool = false
 	var weak: bool = false
@@ -519,6 +519,11 @@ func _fire() -> void:
 	_player.add_recoil(settings.recoil_angle * steady, settings.recoil_recovery_time, settings.recoil_climb, recoil_side(settings, state.shots_fired) * steady)
 	if touched:
 		_feedback(damaged, downed, weak)
+
+
+## 弾の散る角度 (度)。のぞき込みの途中 (aim_amount 0〜1) は、腰だめの角度からのぞいた時の角度へ徐々に狭まる。
+static func spread_at(gun: WeaponSettings, aim_amount: float) -> float:
+	return lerpf(gun.hip_spread, gun.ads_spread, clampf(aim_amount, 0.0, 1.0))
 
 
 ## shot 発目の反動の左右のぶれ (度、正なら右)。撃った数から決まる乱数で決める。
