@@ -3,11 +3,13 @@
 [ext_resource type="Script" path="res://scripts/audio/music_settings.gd" id="1"]
 [ext_resource type="AudioStream" path="res://assets/music/music_explore.wav" id="2"]
 [ext_resource type="AudioStream" path="res://assets/music/music_combat.wav" id="3"]
+[ext_resource type="AudioStream" path="res://assets/music/music_title.wav" id="4"]
 
 [resource]
 script = ExtResource("1")
 explore = ExtResource("2")
 combat = ExtResource("3")
+title = ExtResource("4")
 volume_db = -14.0
 fade_time = 1.0
 combat_hold_time = 4.0

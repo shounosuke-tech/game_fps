@@ -9,6 +9,8 @@ const SILENT_DB: float = -60.0
 @export var settings: MusicSettings
 ## 1人用: 敵が1体でも気付いていれば戦っているとみなす
 @export var watch_enemies: bool = false
+## タイトル画面: タイトルの曲だけを流し、戦闘の曲には切り替えない
+@export var title_screen: bool = false
 
 ## 戦っているか (外から入れる)
 var fighting: bool = false
@@ -26,14 +28,20 @@ func _ready() -> void:
 	if settings == null:
 		settings = load(SETTINGS_PATH) as MusicSettings
 	mood = MusicMood.new(settings.combat_hold_time)
-	_explore = _player(settings.explore)
-	_combat = _player(settings.combat)
+	if title_screen:
+		_explore = _player(settings.title if settings.title else settings.explore)
+		_combat = _player(null)
+	else:
+		_explore = _player(settings.explore)
+		_combat = _player(settings.combat)
 	_apply_volume()
 
 
 func _process(delta: float) -> void:
 	if watch_enemies:
 		fighting = _enemies_alert()
+	if title_screen:
+		fighting = false
 	mood.advance(delta, fighting)
 	_blend = move_toward(_blend, 1.0 if mood.combat else 0.0, delta / settings.fade_time)
 	_apply_volume()
@@ -53,6 +61,8 @@ func _exit_tree() -> void:
 
 ## 今大きく鳴っている曲 (テストと確認のため)。
 func current() -> AudioStream:
+	if title_screen:
+		return _explore.stream
 	return settings.combat if _blend >= 0.5 else settings.explore
 
 
@@ -61,7 +71,8 @@ func _player(stream: AudioStream) -> AudioStreamPlayer:
 	player.stream = stream
 	player.bus = &"Music"
 	add_child(player)
-	player.play()
+	if stream:
+		player.play()
 	return player
 
 

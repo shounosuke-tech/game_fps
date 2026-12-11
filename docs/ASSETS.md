@@ -11,7 +11,7 @@
 | `assets/sprites/guns/fists_view.png` | 素手の手元の絵 (構え、殴る、蹴る。指を曲げて握った拳と、蹴り出した靴) | 同上 | 自社 | あり | 対戦の素手 |
 | `assets/sprites/guns/casing_*.png` | 飛び出す薬莢 2種 (真鍮、散弾) の回る絵 | 同上 | 自社 | あり | 対戦の銃 |
 | `assets/sounds/guns/*.wav` | 銃の効果音19種 (発射音7種、熱くなりすぎた音、ポンプ、ボルト、弾倉を抜く・入れる (2種ずつ)、遊底やレバーを引く (2種)、1発込める、殴る、蹴る) | 自作（AIが書いた `tools/generate_guns.gd` で合成） | 自社 | あり | 対戦の銃と素手 |
-| `assets/music/music_explore.wav`、`music_combat.wav` | 仮の音楽2曲 (探索、戦闘)。チップチューン風に矩形波、三角波、ノイズで合成。和音の進行と旋律はスクリプトの中で決めた | 自作（AIが書いた `tools/generate_music.gd` で合成） | 自社 | あり | タイトル、1人用、対戦 |
+| `assets/music/music_explore.wav`、`music_combat.wav`、`music_title.wav` | 音楽3曲 (探索、戦闘、タイトル。どれも約1分)。チップチューン風に矩形波、三角波、ノイズで合成。和音の進行と旋律はスクリプトの中で決めた | 自作（AIが書いた `tools/generate_music.gd` で合成） | 自社 | あり | タイトル、1人用、対戦 |
 | `assets/sprites/logo.png` | 題名のロゴ (LOW-RES RIOT)。文字の形はスクリプトの中で決めた点で描き、外部のフォントは使っていない | 自作（AIが書いた `tools/generate_logo.gd` で描画） | 自社 | あり | タイトル画面 |
 | （ファイルなし。`scripts/versus/versus_model.gd` がゲームの中で組み立てる） | 対戦の相手の3Dの体 (サイバーパンクのキャラクター6人: ランナー、ブルーザー、グリッチ、バイパー、メディック、アンドロイド。名前、見た目、説明文は独自にAIが考えた物) と、その動き。陰影と輪郭線のシェーダー (`shaders/toon.gdshader`、`shaders/outline.gdshader`) | 自作（AIが書いたスクリプト） | 自社 | あり | 対戦の相手 |
 | （ファイルなし。`scripts/enemy/enemy_model.gd` と `scripts/render/toon_figure.gd` がゲームの中で組み立てる） | 1人用の敵の3Dの体 (警備ドローン兵、改造チンピラ。見た目と名前は独自にAIが考えた物) と、その動き | 自作（AIが書いたスクリプト） | 自社 | あり | 1人用の敵 |

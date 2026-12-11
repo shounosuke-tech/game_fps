@@ -59,6 +59,7 @@ func _run() -> void:
 	print("--- 対戦")
 	_test_versus_rules()
 	_test_music_mood()
+	_test_backdrop_neon()
 	_test_health_regen()
 	_test_bot_brain()
 	_test_net_parts()
@@ -1984,6 +1985,9 @@ func _test_versus_match() -> void:
 	_check("タイトル画面から始まる", title != null and ProjectSettings.get_setting("application/run/main_scene") == Title.SCENE_PATH, current_scene)
 	title.versus_button.pressed.emit()
 	await _seconds(0.1)
+	var title_music: MusicPlayer = title.get_node("Music") as MusicPlayer
+	_check("タイトル画面ではタイトルの曲が流れる", title_music.current() == title_music.settings.title and title_music.title_screen, title_music.current())
+	_check("タイトルの背景は動き、対戦の選択画面では文字の後ろを暗く塗る", title.backdrop.time > 0.2 and title.backdrop.cover.has_area(), [title.backdrop.time, title.backdrop.cover])
 	_check("対戦を選ぶと、遊び方を選ぶ画面になる", title.bots_button.is_visible_in_tree() and title.host_button.is_visible_in_tree() and title.join_button.is_visible_in_tree() and not title.single_button.is_visible_in_tree(), title.bots_button.is_visible_in_tree())
 	title.character_picker.step(1)
 	_check("対戦の画面でキャラクターを選ぶと、設定に残る", title.character_picker.is_visible_in_tree() and UserSettings.versus_character == 1, UserSettings.versus_character)
@@ -2480,9 +2484,14 @@ func _test_music_mood() -> void:
 	mood.advance(settings.combat_hold_time * 0.5, false)
 	_check("音楽: 戦いが終わってすぐは戦闘の曲のまま", mood.combat, mood.combat)
 	_check("音楽: しばらくたつと探索の曲に戻る", mood.advance(settings.combat_hold_time, false) and not mood.combat, mood.combat)
-	var explore: AudioStreamWAV = settings.explore as AudioStreamWAV
-	var combat: AudioStreamWAV = settings.combat as AudioStreamWAV
-	_check("音楽: 2曲とも繰り返す", explore.loop_mode == AudioStreamWAV.LOOP_FORWARD and combat.loop_mode == AudioStreamWAV.LOOP_FORWARD, [explore.loop_mode, combat.loop_mode])
+	var loops: bool = true
+	var lengths: Array[float] = []
+	for stream: AudioStream in [settings.explore, settings.combat, settings.title]:
+		var wav: AudioStreamWAV = stream as AudioStreamWAV
+		loops = loops and wav != null and wav.loop_mode == AudioStreamWAV.LOOP_FORWARD
+		lengths.append(stream.get_length())
+	_check("音楽: 3曲 (探索、戦闘、タイトル) とも繰り返す", loops, lengths)
+	_check("音楽: どの曲も約1分ある (部分を順に流す)", lengths.all(func(length: float) -> bool: return length > 50.0 and length < 70.0), lengths)
 
 
 ## 効果音はすべて効果音の通り道 (SFX) を通す。音量の設定が効くようにするため。
@@ -2670,3 +2679,20 @@ func _test_future_guns() -> void:
 	for node: Node in [me, target, wall]:
 		node.queue_free()
 	await _seconds(0.2)
+
+
+## タイトルの背景のネオン: ふだんは点いていて、ときどき短く消える。窓も時間で点いたり消えたりする。
+func _test_backdrop_neon() -> void:
+	var on: int = 0
+	var flips: int = 0
+	var last: bool = true
+	for i: int in 800:
+		var lit: bool = TitleBackdrop.neon_on(3, i / 8.0)
+		on += 1 if lit else 0
+		flips += 1 if lit != last else 0
+		last = lit
+	_check("背景のネオンは、ほとんど点いていて、ときどき消える", on > 700 and on < 790 and flips > 10, [on, flips])
+	var changed: bool = false
+	for i: int in 40:
+		changed = changed or TitleBackdrop.window_on(5, i * 3.0) != TitleBackdrop.window_on(5, 0.0)
+	_check("背景の窓は、時間で点いたり消えたりする", changed and TitleBackdrop.neon_on(3, 1.0) == TitleBackdrop.neon_on(3, 1.0), changed)

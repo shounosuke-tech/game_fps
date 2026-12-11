@@ -9,6 +9,8 @@ const VERSUS_SETTINGS_PATH: String = "res://config/versus_settings.tres"
 const YELLOW: Color = Color("f2c14e")
 const BUTTON_WIDTH: int = 140
 const LOGO: Texture2D = preload("res://assets/sprites/logo.png")
+## 対戦の選択画面で、背景を暗く塗る範囲
+const VERSUS_COVER: Rect2i = Rect2i(36, 0, 248, 180)
 
 var single_button: Button
 var versus_button: Button
@@ -23,6 +25,8 @@ var character_picker: CharacterPicker
 ## 対戦のマップとボットの数
 var map_picker: OptionStepper
 var bots_picker: OptionStepper
+## 背景の裏街
+var backdrop: TitleBackdrop
 var _main_page: VBoxContainer
 var _versus_page: VBoxContainer
 
@@ -41,10 +45,9 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	theme = PauseMenu.make_theme()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	var background: ColorRect = ColorRect.new()
-	background.set_anchors_preset(Control.PRESET_FULL_RECT)
-	background.color = Color("0a0a12")
-	add_child(background)
+	# 背景: 夜の裏街とネオン (動く)
+	backdrop = TitleBackdrop.new()
+	add_child(backdrop)
 	var page: VBoxContainer = _page()
 	_main_page = page
 	# 題名のロゴ (ドット絵)。読み上げなどのため、題名の文字は説明として持たせる。
@@ -63,6 +66,7 @@ func _ready() -> void:
 	single_button.grab_focus.call_deferred()
 	_build_versus_page()
 	var music: MusicPlayer = MusicPlayer.new()
+	music.title_screen = true
 	music.name = "Music"
 	add_child(music)
 
@@ -136,6 +140,7 @@ func _build_versus_page() -> void:
 
 
 func _show_versus(show: bool) -> void:
+	backdrop.cover = VERSUS_COVER if show else Rect2i()
 	_main_page.visible = not show
 	_versus_page.visible = show
 	if show:
