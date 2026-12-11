@@ -40,6 +40,9 @@ static var music_volume: float = 1.0
 static var sfx_volume: float = 1.0
 ## 対戦で使うキャラクター (config/versus_settings.tres の characters の番号)。キー設定の「初期設定に戻す」では変えない
 static var versus_character: int = 0
+## 対戦で選んだマップ (versus_settings の maps の番号) と、ボットの数 (0〜7)
+static var versus_map: int = 0
+static var versus_bots: int = 7
 
 static var _defaults: Dictionary[StringName, InputEvent] = {}
 static var _loaded: bool = false
@@ -66,6 +69,8 @@ static func load_settings() -> void:
 	sfx_volume = _clamp_volume(float(file.get_value("sound", "sfx", 1.0)))
 	apply_volumes()
 	versus_character = maxi(int(file.get_value("versus", "character", 0)), 0)
+	versus_map = maxi(int(file.get_value("versus", "map", 0)), 0)
+	versus_bots = clampi(int(file.get_value("versus", "bots", 7)), 0, 7)
 	for action: StringName in ACTIONS:
 		var text: String = str(file.get_value("keys", action, ""))
 		if text == "none":
@@ -83,6 +88,8 @@ static func save_settings() -> void:
 	file.set_value("sound", "music", music_volume)
 	file.set_value("sound", "sfx", sfx_volume)
 	file.set_value("versus", "character", versus_character)
+	file.set_value("versus", "map", versus_map)
+	file.set_value("versus", "bots", versus_bots)
 	for action: StringName in ACTIONS:
 		file.set_value("keys", action, _encode(event_of(action)))
 	file.save(path)
@@ -148,6 +155,16 @@ static func set_left_handed(value: bool) -> void:
 
 static func set_versus_character(index: int) -> void:
 	versus_character = maxi(index, 0)
+	save_settings()
+
+
+static func set_versus_map(index: int) -> void:
+	versus_map = maxi(index, 0)
+	save_settings()
+
+
+static func set_versus_bots(count: int) -> void:
+	versus_bots = clampi(count, 0, 7)
 	save_settings()
 
 

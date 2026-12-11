@@ -15,6 +15,10 @@ extends Resource
 ## 生き返ったときの予備の弾の数
 @export_range(0, 999) var spawn_reserve: int = 16
 
+@export_group("マップ")
+## 選べるマップ。最初の物が、選ばなかったときのマップ
+@export var maps: Array[VersusMapInfo] = []
+
 @export_group("キャラクター")
 ## 選べるキャラクター。並びの番号で、部屋と参加者がどのキャラクターかを伝え合う。ボットはこの中からランダムに選ぶ
 @export var characters: Array[CharacterSettings] = []

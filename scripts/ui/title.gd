@@ -20,6 +20,9 @@ var join_button: Button
 var address_edit: LineEdit
 ## 対戦で使うキャラクターを選ぶ欄
 var character_picker: CharacterPicker
+## 対戦のマップとボットの数
+var map_picker: OptionStepper
+var bots_picker: OptionStepper
 var _main_page: VBoxContainer
 var _versus_page: VBoxContainer
 
@@ -96,8 +99,16 @@ func _build_versus_page() -> void:
 	heading.add_theme_color_override("font_color", YELLOW)
 	page.add_child(heading)
 	character_picker = CharacterPicker.new()
-	character_picker.setup((load(VERSUS_SETTINGS_PATH) as VersusSettings).characters)
+	var versus: VersusSettings = load(VERSUS_SETTINGS_PATH) as VersusSettings
+	character_picker.setup(versus.characters)
 	page.add_child(character_picker)
+	var options: HBoxContainer = VersusHud.make_options_row()
+	map_picker = options.get_child(0) as OptionStepper
+	bots_picker = options.get_child(1) as OptionStepper
+	VersusHud.fill_options(map_picker, bots_picker, versus.maps, UserSettings.versus_map, UserSettings.versus_bots)
+	map_picker.changed.connect(UserSettings.set_versus_map)
+	bots_picker.changed.connect(UserSettings.set_versus_bots)
+	page.add_child(options)
 	bots_button = _button(page, "TITLE_WITH_BOTS")
 	bots_button.pressed.connect(_start_versus.bind(VersusMain.Mode.OFFLINE))
 	steam_button = _button(page, "TITLE_HOST_STEAM")
@@ -135,6 +146,8 @@ func _show_versus(show: bool) -> void:
 
 func _start_versus(mode: VersusMain.Mode, transport: VersusMain.Transport = VersusMain.Transport.DIRECT) -> void:
 	VersusMain.next_mode = mode
+	VersusMain.next_map = UserSettings.versus_map
+	VersusMain.next_bot_count = UserSettings.versus_bots
 	VersusMain.next_transport = transport
 	VersusMain.next_address = address_edit.text.strip_edges()
 	if VersusMain.next_address.is_empty():

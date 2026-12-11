@@ -28,12 +28,21 @@ static var next_address: String = "127.0.0.1"
 static var next_transport: Transport = Transport.DIRECT
 ## Steam で入る部屋 (招待を受けた部屋)
 static var next_lobby: int = 0
+## 次の試合のマップ (settings.maps の番号) とボットの数。-1 なら settings の値。タイトルが決め、場面の準備で使い切る
+static var next_map: int = -1
+static var next_bot_count: int = -1
 
 @export var settings: VersusSettings
 @export var bot_settings: BotSettings
 @export var net_settings: NetSettings
 
 var mode: Mode = next_mode
+## 今のマップ (settings.maps の番号)
+var map_index: int = 0
+## ボットの数 (人とボットの合計は net_settings.max_players まで)
+var bot_count: int = 0
+## 部屋を立てた人が待合室で選んでいるマップ (始めるときに入れ替える)
+var _lobby_map: int = 0
 ## 部屋に入るときの相手の住所
 var address: String = next_address
 var transport: Transport = next_transport
@@ -103,6 +112,10 @@ func _ready() -> void:
 	random.randomize()
 	music = MusicPlayer.new()
 	add_child(music)
+	bot_count = next_bot_count if next_bot_count >= 0 else settings.bot_count
+	var wanted_map: int = next_map if next_map >= 0 else 0
+	next_bot_count = -1
+	next_map = -1
 	rules = VersusRules.new(settings)
 	_pause_menu.resume_requested.connect(_set_paused.bind(false))
 	_pause_menu.quit_requested.connect(Title.go_to.bind(get_tree()))
@@ -112,11 +125,17 @@ func _ready() -> void:
 	_hud.invite_requested.connect(func() -> void: SteamLink.invite(lobby_id))
 	_hud.character_picker.setup(settings.characters)
 	_hud.character_picker.changed.connect(func(_index: int) -> void: send_character())
+	map_index = _built_in_map_index()
 	_collect_map_guns()
+	_hud.setup_match_options(settings.maps, wanted_map, bot_count)
+	_hud.map_changed.connect(func(index: int) -> void: _lobby_map = index)
+	_hud.bots_changed.connect(func(count: int) -> void: bot_count = count)
+	_lobby_map = wanted_map
 	match mode:
 		Mode.OFFLINE:
+			load_map(wanted_map)
 			var list: Array[int] = [_my_id()]
-			for i: int in settings.bot_count:
+			for i: int in bot_count:
 				list.append(BOT_OWNER)
 			_begin_match(list, _pick_characters(list))
 			for player: Player in players:
@@ -334,8 +353,10 @@ func _start_match() -> void:
 		list.append(NetSession.SERVER_ID)
 	for peer: int in session.peers():
 		list.append(peer)
-	while list.size() < settings.bot_count + 1:
+	var bots: int = mini(bot_count, net_settings.max_players - list.size())
+	for i: int in bots:
 		list.append(BOT_OWNER)
+	load_map(_lobby_map)
 	var chosen: Array[int] = _pick_characters(list)
 	_begin_match(list, chosen)
 	var spawns: Array = []
@@ -343,7 +364,7 @@ func _start_match() -> void:
 		player.respawn(_spawn_transform(player), settings.spawn_reserve)
 		_protect(player)
 		spawns.append([player.global_position, player.yaw])
-	session.send(0, "start", [list, spawns, chosen])
+	session.send(0, "start", [list, spawns, chosen, map_index])
 
 
 func _advance_match(delta: float) -> void:
@@ -433,6 +454,42 @@ func _on_drop_taken(id: int, drop: ItemPickup) -> void:
 
 
 # --- 床の銃 -------------------------------------------------------------
+
+
+## マップを入れ替える (試合の前だけ)。置いていった銃を消し、床の銃を登録し直す。
+func load_map(index: int) -> void:
+	if settings.maps.is_empty():
+		return
+	index = clampi(index, 0, settings.maps.size() - 1)
+	if index == map_index:
+		return
+	for id: int in _guns.keys():
+		if (_guns[id] as GunPickup).dropped:
+			_remove_gun(id)
+	_guns.clear()
+	_next_gun_id = 0
+	var old: Node = _world.get_node_or_null("Map")
+	if old:
+		# 先に木から外し、古い復活地点と銃が組から抜けるようにする。
+		_world.remove_child(old)
+		old.queue_free()
+	var map: Node = settings.maps[index].scene.instantiate()
+	map.name = "Map"
+	_world.add_child(map)
+	_world.move_child(map, 0)
+	map_index = index
+	_collect_map_guns()
+
+
+## 場面に最初から置いてあるマップが、マップの一覧の何番目か。一覧になければ -1。
+func _built_in_map_index() -> int:
+	var map: Node = _world.get_node_or_null("Map")
+	if map == null:
+		return -1
+	for index: int in settings.maps.size():
+		if settings.maps[index].scene.resource_path == map.scene_file_path:
+			return index
+	return -1
 
 
 func _collect_map_guns() -> void:
@@ -641,6 +698,9 @@ func _end() -> void:
 func _play_again() -> void:
 	get_tree().paused = false
 	if mode == Mode.OFFLINE:
+		# 作り直した場面でも、同じマップとボットの数で遊ぶ。
+		next_map = map_index
+		next_bot_count = bot_count
 		get_tree().reload_current_scene.call_deferred()
 		return
 	# 通信では、つながりを保ったまま待合室へ戻る。
@@ -1008,6 +1068,8 @@ func _on_message(from: int, kind: String, data: Variant) -> void:
 
 
 func _client_start(data: Array) -> void:
+	if data.size() > 3:
+		load_map(int(data[3]))
 	var list: Array[int] = []
 	list.assign(data[0])
 	var chosen: Array[int] = []

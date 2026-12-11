@@ -87,6 +87,7 @@ func _run() -> void:
 	await _test_net_session()
 	await _test_net_match()
 	await _test_net_steam_missing()
+	await _test_versus_maps()
 	# 音楽を止めてから終わる (再生中に終了すると、使用中の物が残る)。
 	for node: Node in root.find_children("*", "Node", true, false):
 		if node is MusicPlayer:
@@ -1983,6 +1984,8 @@ func _test_versus_match() -> void:
 	_check("対戦を選ぶと、遊び方を選ぶ画面になる", title.bots_button.is_visible_in_tree() and title.host_button.is_visible_in_tree() and title.join_button.is_visible_in_tree() and not title.single_button.is_visible_in_tree(), title.bots_button.is_visible_in_tree())
 	title.character_picker.step(1)
 	_check("対戦の画面でキャラクターを選ぶと、設定に残る", title.character_picker.is_visible_in_tree() and UserSettings.versus_character == 1, UserSettings.versus_character)
+	# 以下は試験場の配置 (銃の名前や位置) を使う。
+	UserSettings.set_versus_map(_map_index("MAP_ARENA"))
 	title.bots_button.pressed.emit()
 	await _seconds(1.0)
 	var main: VersusMain = _versus_main()
@@ -2230,6 +2233,7 @@ func _test_net_match() -> void:
 		view.size = Vector2i(320, 180)
 		root.add_child(view)
 		VersusMain.next_mode = mode
+		VersusMain.next_map = _map_index("MAP_ARENA")
 		VersusMain.next_address = "127.0.0.1"
 		var main: VersusMain = scene.instantiate() as VersusMain
 		main.settings = versus
@@ -2252,6 +2256,7 @@ func _test_net_match() -> void:
 	_check("待合室で選んだキャラクターは部屋へ伝わる", host._chosen.get(client.session.my_id(), -1) == 4 and client._hud.character_picker.visible, host._chosen)
 	host._start_match()
 	await _until(func() -> bool: return client.phase == VersusMain.Phase.PLAYING, 2.0)
+	_check("部屋の選んだマップが、参加者でも読み込まれる", client.map_index == host.map_index and host.map_index == _map_index("MAP_ARENA") and client.get_node("World/Map").scene_file_path == host.get_node("World/Map").scene_file_path, [host.map_index, client.map_index])
 	var me: Player = client.local_player
 	_check("試合が始まると、人とボットで枠が埋まる", client.players.size() == 2 and host.players.size() == 2 and me != null and client.my_slot == 0 and me.simulate and not client.players[1].simulate and host.owners[0] == client.session.my_id() and host.owners[1] == VersusMain.BOT_OWNER, [client.players.size(), client.my_slot])
 	_check("選んだキャラクターで試合に出て、両方で同じに見える", host.characters[0] == 4 and client.characters[0] == 4 and me.character == versus.characters[4] and me.max_health == versus.characters[4].max_health and host.characters[1] >= 0 and host.characters[1] < versus.characters.size() and client.characters[1] == host.characters[1], [host.characters, client.characters])
@@ -2493,3 +2498,50 @@ func _test_sound_buses() -> void:
 				if block.contains("type=\"AudioStreamPlayer") and not block.contains("bus = &\"SFX\""):
 					missing.append(file + ": " + block.get_slice("\"", 1))
 	_check("場面に置いた効果音は、すべて効果音の通り道を通る", missing.is_empty(), missing)
+
+
+## マップの一覧で、名前の翻訳キーが name_key の番号。
+func _map_index(name_key: String) -> int:
+	var versus: VersusSettings = load("res://config/versus_settings.tres") as VersusSettings
+	for index: int in versus.maps.size():
+		if versus.maps[index].name_key == name_key:
+			return index
+	return -1
+
+
+## どのマップでも試合ができる: 選んだマップが読み込まれ、復活地点と床の銃がそのマップのものになり、ボットが歩ける。
+func _test_versus_maps() -> void:
+	var versus: VersusSettings = load("res://config/versus_settings.tres") as VersusSettings
+	_check("対戦のマップは3枚ある (屋台通り、雨の屋上、試験場)", versus.maps.size() == 3 and _map_index("MAP_ALLEY") >= 0 and _map_index("MAP_ROOFTOP") >= 0, versus.maps.size())
+	for index: int in versus.maps.size():
+		var info: VersusMapInfo = versus.maps[index]
+		VersusMain.next_mode = VersusMain.Mode.OFFLINE
+		VersusMain.next_map = index
+		VersusMain.next_bot_count = 3
+		change_scene_to_file(Title.VERSUS_SCENE_PATH)
+		await _seconds(0.3)
+		var main: VersusMain = _versus_main()
+		var map: Node = main.get_node("World/Map")
+		_check("%s: 選んだマップで試合が始まる" % info.name_key, main.map_index == index and map.scene_file_path == info.scene.resource_path and main.players.size() == 4, [main.map_index, map.scene_file_path])
+		var spawns: int = 0
+		for marker: Node in get_nodes_in_group("spawn_points"):
+			spawns += 1 if map.is_ancestor_of(marker) else 0
+		var guns_ok: bool = main._guns.size() >= 4
+		for gun: GunPickup in main._guns.values():
+			guns_ok = guns_ok and map.is_ancestor_of(gun)
+		_check("%s: 復活地点は16か所、床の銃はそのマップのもの" % info.name_key, spawns == 16 and guns_ok, [spawns, main._guns.size()])
+		var starts: Array[Vector3] = []
+		for player: Player in main.players:
+			starts.append(player.global_position)
+		await _seconds(4.0)
+		var moved: int = 0
+		var fell: bool = false
+		for slot: int in main.players.size():
+			var player: Player = main.players[slot]
+			fell = fell or player.global_position.y < -1.0
+			if not player.local and player.global_position.distance_to(starts[slot]) > 2.0:
+				moved += 1
+		_check("%s: ボットが歩き回り、誰も落ちない" % info.name_key, moved >= 2 and not fell, [moved, fell])
+	VersusMain.next_mode = VersusMain.Mode.OFFLINE
+	Title.go_to(self)
+	await _seconds(0.3)

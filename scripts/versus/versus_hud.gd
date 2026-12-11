@@ -9,6 +9,9 @@ signal title_requested
 signal start_requested
 ## Steam の部屋を立てた人が「招待する」を押した
 signal invite_requested
+## 部屋を立てた人が、待合室でマップかボットの数を選び直した
+signal map_changed(index: int)
+signal bots_changed(count: int)
 
 const CREAM: Color = Color("f4f0e0")
 const YELLOW: Color = Color("f2c14e")
@@ -34,6 +37,10 @@ var start_button: Button
 var invite_button: Button
 ## 待合室で使うキャラクターを選ぶ欄
 var character_picker: CharacterPicker
+## 待合室で部屋を立てた人が選ぶ、マップとボットの数
+var map_picker: OptionStepper
+var bots_picker: OptionStepper
+var _options_row: HBoxContainer
 var _result_rows: GridContainer
 var _again_button: Button
 var _notice_left: float = 0.0
@@ -126,11 +133,38 @@ func hide_result() -> void:
 func show_lobby(text: String, can_start: bool, can_invite: bool = false, can_pick: bool = false) -> void:
 	lobby_label.text = text
 	character_picker.visible = can_pick
+	_options_row.visible = can_start
 	start_button.visible = can_start
 	invite_button.visible = can_invite
 	lobby_panel.show()
 	if can_start and not start_button.has_focus():
 		start_button.grab_focus.call_deferred()
+
+
+## マップとボットの数の欄に、選べる物と今の値を入れる。
+func setup_match_options(maps: Array[VersusMapInfo], map_index: int, bots: int) -> void:
+	fill_options(map_picker, bots_picker, maps, map_index, bots)
+
+
+## 「マップ ＜ 名前 ＞　ボット ＜ 数 ＞」の行を作る (タイトルの対戦の画面でも使う)。
+static func make_options_row() -> HBoxContainer:
+	var row: HBoxContainer = HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	row.add_child(OptionStepper.new("MAP_PICK", 70))
+	row.add_child(OptionStepper.new("BOTS_PICK", 14))
+	return row
+
+
+static func fill_options(map_picker: OptionStepper, bots_picker: OptionStepper, maps: Array[VersusMapInfo], map_index: int, bots: int) -> void:
+	var names: Array[String] = []
+	for info: VersusMapInfo in maps:
+		names.append(info.name_key)
+	map_picker.setup(names, map_index)
+	var counts: Array[String] = []
+	for count: int in 8:
+		counts.append(str(count))
+	bots_picker.setup(counts, bots)
 
 
 func hide_lobby() -> void:
@@ -209,6 +243,19 @@ func _build_lobby(root: Control) -> Control:
 	character_picker = CharacterPicker.new()
 	character_picker.hide()
 	page.add_child(character_picker)
+	_options_row = make_options_row()
+	map_picker = _options_row.get_child(0) as OptionStepper
+	bots_picker = _options_row.get_child(1) as OptionStepper
+	map_picker.changed.connect(func(index: int) -> void:
+		UserSettings.set_versus_map(index)
+		map_changed.emit(index)
+	)
+	bots_picker.changed.connect(func(count: int) -> void:
+		UserSettings.set_versus_bots(count)
+		bots_changed.emit(count)
+	)
+	_options_row.hide()
+	page.add_child(_options_row)
 	var buttons: HBoxContainer = HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 6)
