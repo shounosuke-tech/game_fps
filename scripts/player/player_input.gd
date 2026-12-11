@@ -12,8 +12,6 @@ var jump_held: bool = false
 var sprint: bool = false
 var crouch: bool = false
 var aim: bool = false
-## リーン (-1: 左、1: 右)
-var lean: float = 0.0
 ## 撃つボタンを押し続けているか (連射の銃で使う)
 var shoot_held: bool = false
 ## 押した瞬間の入力。使った側が consume_presses で消す。
@@ -46,7 +44,6 @@ func read_local() -> void:
 	sprint = Input.is_action_pressed("sprint")
 	crouch = Input.is_action_pressed("crouch")
 	aim = Input.is_action_pressed("aim")
-	lean = Input.get_axis("lean_left", "lean_right")
 	# 押したことは、メニューなどが使わなかったクリックだけで受け取る (体の _unhandled_input)。離したことはここで見る。
 	shoot_held = shoot_held and Input.is_action_pressed("shoot")
 
@@ -69,6 +66,5 @@ func clear() -> void:
 	sprint = false
 	crouch = false
 	aim = false
-	lean = 0.0
 	shoot_held = false
 	consume_presses()

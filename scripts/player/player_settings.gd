@@ -102,14 +102,6 @@ extends Resource
 ## のぞき込んでいる間の移動の速さ (m/s)。走りとスライディングはできない
 @export_range(0.5, 10.0, 0.1) var aim_speed: float = 1.8
 
-@export_group("リーン")
-## 体を傾けたとき、目が横へずれる距離 (m)。壁があれば、その手前で止まる
-@export_range(0.05, 1.0, 0.05) var lean_distance: float = 0.4
-## 体を傾けたときの、視点の傾き (度)
-@export_range(0.0, 30.0, 0.5) var lean_angle: float = 8.0
-## 傾き切るまでの時間 (秒)
-@export_range(0.01, 0.5, 0.01) var lean_time: float = 0.12
-
 @export_group("体力")
 ## 最大体力
 @export_range(1, 1000) var max_health: int = 100

@@ -8,7 +8,7 @@ const DEFAULT_PATH: String = "user://settings.cfg"
 const ACTIONS: Array[StringName] = [
 	&"move_forward", &"move_forward_alt", &"move_back", &"move_left", &"move_right", &"sprint",
 	&"jump", &"jump_alt", &"crouch", &"shoot", &"aim", &"reload",
-	&"lean_left", &"lean_right", &"interact", &"weapon_1", &"weapon_2", &"holster",
+	&"interact", &"weapon_1", &"weapon_2", &"holster",
 ]
 const FIXED_KEYS: Array[Key] = [KEY_ESCAPE]
 ## 割り当てられるマウスボタン (ホイールの回転は WHEEL_BUTTONS)。

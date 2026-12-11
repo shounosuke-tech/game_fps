@@ -24,8 +24,6 @@ const WALL_FACING: float = 0.7
 const MANTLE_DEPTH: float = 0.3
 ## よじ登りのうち、真上へ上がる時間の割合。残りで前へ進む。
 const MANTLE_RISE_SHARE: float = 0.6
-## リーンで目を横へずらすとき、壁との間に残す半径 (m)。
-const LEAN_CLEARANCE: float = 0.15
 ## 壁ジャンプで、直前に蹴った壁と同じ壁とみなす向きの一致度 (cos)。
 const WALL_SAME: float = 0.9
 const WORLD_MASK: int = 0b1
@@ -99,10 +97,6 @@ var _ground_time: float = 0.0
 var _tap_strafes_left: int = 0
 ## 前の更新の移動の入力。キーを押した瞬間を見分ける
 var _previous_move: Vector2 = Vector2.ZERO
-## リーンで目が横へずれている量 (m)。右が正。
-var _lean: float = 0.0
-var _previous_lean: float = 0.0
-var _lean_query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
 ## 弾が当たる部位。対戦用の体にだけある。
 var _hitboxes: Array[Hitbox] = []
 var _body_layer: int
@@ -132,10 +126,6 @@ func _ready() -> void:
 	_previous_eye_height = _eye_height
 	# 位置は描画時に補間し、向きはマウス入力を即座に反映するため、カメラを体から切り離す。
 	_camera.top_level = true
-	var sphere: SphereShape3D = SphereShape3D.new()
-	sphere.radius = LEAN_CLEARANCE
-	_lean_query.shape = sphere
-	_lean_query.collision_mask = WORLD_MASK
 	_body_layer = collision_layer
 	for child: Node in get_children():
 		if child is Hitbox:
@@ -201,7 +191,6 @@ func _physics_process(delta: float) -> void:
 		return
 	_update_crouch(delta)
 	is_aiming = input.aim and weapon.equipped and not weapon.holstered and _mantle_left <= 0.0
-	_update_lean(delta)
 	if _mantle_left > 0.0:
 		_process_mantle(delta)
 		return
@@ -397,8 +386,6 @@ func respawn(at: Transform3D, reserve: int) -> void:
 	velocity = Vector3.ZERO
 	_roll = 0.0
 	_recoil = 0.0
-	_lean = 0.0
-	_previous_lean = 0.0
 	_mantle_left = 0.0
 	is_sliding = false
 	is_climbing = false
@@ -453,7 +440,7 @@ func heal(amount: int) -> int:
 
 
 func eye_position() -> Vector3:
-	return global_position + Vector3.UP * _eye_height + _lean_vector(_lean)
+	return global_position + Vector3.UP * _eye_height
 
 
 ## 画面の中心の向き (長さ 1)。見ている向きに、反動で跳ね上がった分を加える。
@@ -470,16 +457,13 @@ func body_height() -> float:
 	return _shape.height
 
 
-## 敵が狙う位置。体の中心、頭、足元の順。しゃがむと低くなる。リーン中は、傾けた頭も狙う。
+## 敵が狙う位置。体の中心、頭、足元の順。しゃがむと低くなる。
 func aim_points() -> PackedVector3Array:
-	var points: PackedVector3Array = [
+	return [
 		body_center(),
 		global_position + Vector3.UP * head_height(),
 		global_position + Vector3.UP * 0.25,
 	]
-	if absf(_lean) > 0.05:
-		points.append(eye_position())
-	return points
 
 
 ## 倒れた後。操作を受け付けず、止まって床に落ちる。
@@ -487,8 +471,6 @@ func _process_down(delta: float) -> void:
 	is_sliding = false
 	is_aiming = false
 	is_climbing = false
-	_previous_lean = _lean
-	_lean = move_toward(_lean, 0.0, settings.lean_distance / settings.lean_time * delta)
 	var horizontal: Vector3 = PlayerMotion.ground_velocity(
 		Vector3(velocity.x, 0.0, velocity.z), Vector3.ZERO, 0.0, settings, delta
 	)
@@ -630,29 +612,6 @@ func _update_wall_climb(horizontal: Vector3, delta: float) -> Vector3:
 	return -wall if is_climbing else horizontal
 
 
-## Q と E で体を傾け、目を横へずらす。壁があれば、その手前で止める。
-func _update_lean(delta: float) -> void:
-	_previous_lean = _lean
-	var side: float = signf(input.lean)
-	var target: float = side * _lean_room(side)
-	_lean = move_toward(_lean, target, settings.lean_distance / settings.lean_time * delta)
-
-
-## 指定した側 (右が正) へ、目をどこまでずらせるか (m)。
-func _lean_room(side: float) -> float:
-	if side == 0.0:
-		return 0.0
-	_lean_query.transform = Transform3D(Basis.IDENTITY, global_position + Vector3.UP * _eye_height)
-	_lean_query.motion = _lean_vector(side * settings.lean_distance)
-	_lean_query.exclude = [get_rid()]
-	var fraction: float = get_world_3d().direct_space_state.cast_motion(_lean_query)[0]
-	return settings.lean_distance * fraction
-
-
-func _lean_vector(amount: float) -> Vector3:
-	return Vector3.RIGHT.rotated(Vector3.UP, yaw) * amount
-
-
 func _update_crouch(delta: float) -> void:
 	var missing_height: float = _stand_height - _shape.height
 	# 頭上がふさがっている間は、キーを離しても立ち上がらない。
@@ -759,13 +718,11 @@ func _update_camera() -> void:
 	var eye: float = lerpf(
 		_previous_eye_height, _eye_height, Engine.get_physics_interpolation_fraction()
 	)
-	var lean: float = lerpf(_previous_lean, _lean, Engine.get_physics_interpolation_fraction())
 	_camera.global_position = (
-		get_global_transform_interpolated().origin + Vector3.UP * eye + _lean_vector(lean)
+		get_global_transform_interpolated().origin + Vector3.UP * eye
 	)
 	var view_pitch: float = minf(pitch + _recoil, deg_to_rad(settings.max_pitch))
-	var lean_roll: float = -lean / settings.lean_distance * deg_to_rad(settings.lean_angle)
-	_camera.global_rotation = Vector3(view_pitch, yaw, _roll + lean_roll)
+	_camera.global_rotation = Vector3(view_pitch, yaw, _roll)
 	# 拡大率から視野角を求める。視野角の比ではなく、tan の比が見える大きさの比になる。
 	var zoom: float = lerpf(1.0, weapon.settings.ads_zoom, aim_amount)
 	_camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(_base_fov) * 0.5) / zoom))

@@ -43,6 +43,3 @@ wall_climb_min_speed = 4.0
 wall_climb_speed = 4.5
 wall_climb_height = 1.5
 aim_speed = 1.8
-lean_distance = 0.4
-lean_angle = 8.0
-lean_time = 0.12

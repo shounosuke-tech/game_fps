@@ -38,7 +38,6 @@ func _run() -> void:
 		await _test_wall_jump()
 		await _test_momentum()
 	_test_pitch()
-	await _test_lean()
 	await _test_wheel_forward()
 	Engine.physics_ticks_per_second = 60
 	print("--- 射撃")
@@ -123,7 +122,7 @@ func _seconds(duration: float) -> void:
 
 
 func _place(position: Vector3, yaw: float = 0.0) -> void:
-	for action: String in ["move_forward", "move_back", "move_left", "move_right", "jump", "sprint", "crouch", "aim", "lean_left", "lean_right"]:
+	for action: String in ["move_forward", "move_back", "move_left", "move_right", "jump", "sprint", "crouch", "aim"]:
 		Input.action_release(action)
 	_player.global_position = position
 	_player.velocity = Vector3.ZERO
@@ -406,33 +405,6 @@ func _recoil_of_one_shot(weapon: Weapon) -> float:
 		await physics_frame
 		peak = maxf(peak, float(_player.get("_recoil")))
 	return peak
-
-
-func _test_lean() -> void:
-	await _place(Vector3(0, 0.05, 6))
-	var camera: Camera3D = _player.get_node("Camera") as Camera3D
-	var distance: float = _player.settings.lean_distance
-	Input.action_press("lean_left")
-	await _seconds(0.3)
-	var offset: Vector3 = _player.eye_position() - _player.global_position
-	_check("Q で左へ傾き、目が横へずれる", absf(offset.x + distance) < 0.01 and absf(camera.global_position.x + distance) < 0.01, offset)
-	_check("傾くと視点も傾く", camera.global_rotation.z > 0.05, camera.global_rotation.z)
-	_check("傾けた頭も敵の狙う位置になる", _player.aim_points().size() == 4, _player.aim_points().size())
-	Input.action_release("lean_left")
-	await _seconds(0.3)
-	_check("離すとまっすぐに戻る", absf(_player.eye_position().x) < 0.01 and absf(camera.global_rotation.z) < 0.01, _player.eye_position())
-	# 右すぐに壁があると、壁の手前で止まる。
-	var floor_box: StaticBody3D = _spawn_box(Vector3(0, -0.25, 0), Vector3(20, 0.5, 20))
-	var wall: StaticBody3D = _spawn_box(Vector3(0.9, 1.5, 0), Vector3(1, 3, 4))
-	await _place(FAR + Vector3(0, 0.05, 0))
-	Input.action_press("lean_right")
-	await _seconds(0.3)
-	var room: float = _player.eye_position().x - FAR.x
-	_check("壁があると、壁の手前までしか傾かない", room > 0.0 and room <= 0.4 - 0.15 + 0.01 and room < distance, room)
-	Input.action_release("lean_right")
-	floor_box.queue_free()
-	wall.queue_free()
-	await _seconds(0.3)
 
 func _speed() -> float:
 	return Vector2(_player.velocity.x, _player.velocity.z).length()
@@ -2139,11 +2111,10 @@ func _test_net_parts() -> void:
 	input.jump_pressed = true
 	input.aim = true
 	input.shoot_pressed = true
-	input.lean = -1.0
 	var packet: Array = NetInput.encode(7, input, 1.5, -0.2, 3.25)
 	var copy: PlayerInput = PlayerInput.new()
 	NetInput.apply(packet, copy)
-	_check("入力を詰めて戻すと、同じ入力になる", NetInput.is_valid(packet) and NetInput.seq_of(packet) == 7 and copy.jump_pressed and copy.aim and copy.shoot_pressed and not copy.sprint and copy.lean == -1.0 and copy.move.is_equal_approx(input.move.limit_length(1.0)) and NetInput.yaw_of(packet) == 1.5 and NetInput.view_time_of(packet) == 3.25, packet)
+	_check("入力を詰めて戻すと、同じ入力になる", NetInput.is_valid(packet) and NetInput.seq_of(packet) == 7 and copy.jump_pressed and copy.aim and copy.shoot_pressed and not copy.sprint and copy.move.is_equal_approx(input.move.limit_length(1.0)) and NetInput.yaw_of(packet) == 1.5 and is_equal_approx(NetInput.pitch_of(packet), -0.2) and NetInput.view_time_of(packet) == 3.25, packet)
 	for select: int in [PlayerInput.SELECT_NONE, Loadout.HOLSTERED, 0, 1]:
 		input.select = select
 		input.shoot_held = select == 1
@@ -2151,7 +2122,7 @@ func _test_net_parts() -> void:
 		NetInput.apply(NetInput.encode(8, input, 0.0, 0.0, 0.0), copy)
 		_check("持ち替え、押し続け、調べるも届く (%d)" % select, copy.select == select and copy.shoot_held == (select == 1) and copy.interact_pressed == (select == 0), copy.select)
 	input.select = PlayerInput.SELECT_NONE
-	_check("形の違う入力は受け取らない", not NetInput.is_valid([1, 2, 3]) and not NetInput.is_valid("x") and not NetInput.is_valid([0, NAN, 0, 0, 0, 0, 0, 0]), "")
+	_check("形の違う入力は受け取らない", not NetInput.is_valid([1, 2, 3]) and not NetInput.is_valid("x") and not NetInput.is_valid([0, NAN, 0, 0, 0, 0, 0]) and not NetInput.is_valid([0, 0, 0, 0, INF, 0, 0]), "")
 
 	var queue: InputQueue = InputQueue.new()
 	_check("何も届いていなければ、入力は空", queue.next().is_empty(), "")
