@@ -1,6 +1,6 @@
 class_name CharacterPicker
 extends VBoxContainer
-## 対戦のキャラクターを選ぶ欄。「＜ 名前 ＞」で切り替え、説明と体力、速さを出す。
+## 対戦のキャラクターを選ぶ欄。「＜ 名前 ＞」で切り替え、説明、体力と速さ、スキルと ULT の名前を出す。
 ## 選んだ番号は設定 (UserSettings.versus_character) に保存する。タイトルの対戦メニューと、通信の待合室で使う。
 
 ## 選び直したとき
@@ -18,6 +18,7 @@ var next_button: Button
 var _name_label: Label
 var _role_label: Label
 var _stats_label: Label
+var _abilities_label: Label
 
 
 func _init() -> void:
@@ -45,6 +46,7 @@ func _init() -> void:
 	row.add_child(next_button)
 	_role_label = _line(CREAM)
 	_stats_label = _line(DIM)
+	_abilities_label = _line(YELLOW)
 
 
 ## 選べるキャラクターの一覧を入れ、保存した選択を表示する。
@@ -83,3 +85,11 @@ func _refresh() -> void:
 		"health": character.max_health,
 		"speed": roundi(character.speed_multiplier * 100.0),
 	})
+	_abilities_label.visible = character.skill != null and character.ult != null
+	if _abilities_label.visible:
+		_abilities_label.text = tr("CHAR_ABILITIES").format({
+			"skill_key": UserSettings.describe(UserSettings.event_of(&"skill")),
+			"skill": tr(character.skill.name_key),
+			"ult_key": UserSettings.describe(UserSettings.event_of(&"ult")),
+			"ult": tr(character.ult.name_key),
+		})

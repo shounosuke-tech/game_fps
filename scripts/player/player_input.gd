@@ -19,6 +19,9 @@ var jump_pressed: bool = false
 var shoot_pressed: bool = false
 var reload_pressed: bool = false
 var interact_pressed: bool = false
+## 対戦のスキルと ULT を使う
+var skill_pressed: bool = false
+var ult_pressed: bool = false
 ## 持ち替える枠 (0、1)。Loadout.HOLSTERED ならしまう。SELECT_NONE なら操作なし
 var select: int = SELECT_NONE
 ## ホイールで前進した。ホイールは押しっぱなしにできないので、次の1回の更新だけ前へ進む。
@@ -54,6 +57,8 @@ func consume_presses() -> void:
 	shoot_pressed = false
 	reload_pressed = false
 	interact_pressed = false
+	skill_pressed = false
+	ult_pressed = false
 	select = SELECT_NONE
 
 

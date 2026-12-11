@@ -14,6 +14,9 @@ const SHOOT_HELD: int = 128
 const INTERACT: int = 256
 ## 持ち替えの操作は、ボタンのこの位置から2ビットに入れる (PlayerInput.select に 2 を足した値)
 const SELECT_SHIFT: int = 9
+## 対戦のスキルと ULT (持ち替えの2ビットの後)
+const SKILL: int = 2048
+const ULT: int = 4096
 const SIZE: int = 7
 
 
@@ -38,6 +41,10 @@ static func encode(seq: int, input: PlayerInput, yaw: float, pitch: float, view_
 		flags |= SHOOT_HELD
 	if input.interact_pressed:
 		flags |= INTERACT
+	if input.skill_pressed:
+		flags |= SKILL
+	if input.ult_pressed:
+		flags |= ULT
 	flags |= (input.select - PlayerInput.SELECT_NONE) << SELECT_SHIFT
 	return [seq, input.move.x, input.move.y, flags, yaw, pitch, view_time]
 
@@ -82,4 +89,6 @@ static func apply(packet: Array, input: PlayerInput) -> void:
 	input.reload_pressed = flags & RELOAD != 0
 	input.shoot_held = flags & SHOOT_HELD != 0
 	input.interact_pressed = flags & INTERACT != 0
+	input.skill_pressed = flags & SKILL != 0
+	input.ult_pressed = flags & ULT != 0
 	input.select = ((flags >> SELECT_SHIFT) & 0b11) + PlayerInput.SELECT_NONE

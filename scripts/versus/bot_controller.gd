@@ -1,7 +1,7 @@
 class_name BotController
 extends Node
 ## ボットの体 (親の Player) を動かす。見る、狙う、撃つ、歩くを、入力 (PlayerInput) に変えて渡す。
-## 体は人と同じ規則で動き、特別な能力は持たない。
+## 体は人と同じ規則で動く。キャラクターのスキルと ULT は、技ごとに決めた場面 (AbilitySettings.bot_use) で使う。
 
 const WORLD_MASK: int = 0b1
 ## 経路を計算し直す間隔 (秒)
@@ -14,6 +14,10 @@ const GOAL_REACHED: float = 1.2
 const STUCK_TIME: float = 1.0
 ## 弾倉と予備の合計がこの数より少なければ、落ちている弾を拾いに行く
 const LOW_AMMO: int = 8
+## 突進しない技を「近い」とみなす距離 (m)
+const CLOSE_IN_RANGE: float = 8.0
+## 突進する前に、相手の方を向いているとみなす角度 (度)
+const CLOSE_IN_FACING: float = 15.0
 
 @export var settings: BotSettings
 
@@ -66,6 +70,8 @@ func _physics_process(delta: float) -> void:
 			_roam(delta)
 	_check_stuck(delta)
 	_reload_when_calm()
+	_use_abilities(seen)
+	_rearm()
 
 
 func _fight(seen: Player, delta: float) -> void:
@@ -78,8 +84,8 @@ func _fight(seen: Player, delta: float) -> void:
 	var wanted: Vector2 = _angles_to(seen.body_center()) + brain.aim_offset
 	_turn_to(wanted, delta)
 	var distance: float = _player.global_position.distance_to(seen.global_position)
-	# 届く距離の短い銃 (回転する刃) では、届く所まで近づく。
-	var reach: float = _player.weapon.settings.max_range
+	# 届く距離の短い銃 (回転する刃) や素手 (刀) では、届く所まで近づく。
+	var reach: float = _reach()
 	var keep: float = minf(settings.fight_distance, reach * settings.short_reach_share)
 	var band: float = minf(settings.fight_band, keep * 0.5)
 	var forward: float = 0.0
@@ -251,3 +257,82 @@ func _on_damaged() -> void:
 	if attacker and brain.state != BotBrain.State.FIGHT:
 		_last_known = attacker.global_position
 		brain.alert()
+
+
+## 今の武器が届く距離 (m)。素手なら殴る距離 (刀の効果が続いていれば伸びる)。
+func _reach() -> float:
+	var weapon: Weapon = _player.weapon
+	if not weapon.holstered:
+		return weapon.settings.max_range
+	var blade: AbilitySettings = _player.abilities.blade() if _player.abilities else null
+	return weapon.fist_settings.punch_range * (blade.melee_range_multiplier if blade else 1.0)
+
+
+## 技を使う場面なら、スキルと ULT のボタンを押す。
+func _use_abilities(seen: Player) -> void:
+	var abilities: AbilityState = _player.abilities
+	if abilities == null:
+		return
+	for slot: int in 2:
+		if not wants_ability(abilities, slot as AbilityState.Slot, seen):
+			continue
+		if slot == AbilityState.Slot.SKILL:
+			_player.input.skill_pressed = true
+		else:
+			_player.input.ult_pressed = true
+		var settings: AbilitySettings = abilities.settings_of(slot as AbilityState.Slot)
+		if settings.reveal_radius != 0.0:
+			_hunt_revealed(settings.reveal_radius)
+
+
+## この場面で技 (slot) を使いたいか。
+func wants_ability(abilities: AbilityState, slot: AbilityState.Slot, seen: Player) -> bool:
+	if not abilities.can_use(slot):
+		return false
+	var settings: AbilitySettings = abilities.settings_of(slot)
+	var fighting: bool = brain.state == BotBrain.State.FIGHT and seen != null
+	var low: bool = float(_player.health) < _player.max_health * settings.bot_health_share
+	match settings.bot_use:
+		AbilitySettings.BotUse.FIGHT:
+			return fighting
+		AbilitySettings.BotUse.CLOSE_IN:
+			return fighting and _close_in(seen, settings)
+		AbilitySettings.BotUse.LOW_HEALTH:
+			return low
+		AbilitySettings.BotUse.FIGHT_LOW_HEALTH:
+			return fighting and low
+		AbilitySettings.BotUse.CALM:
+			return brain.state != BotBrain.State.FIGHT
+	return false
+
+
+## 相手が技の届く所にいて、そちらを向いているか。
+func _close_in(seen: Player, settings: AbilitySettings) -> bool:
+	var reach: float = settings.dash_distance if settings.dashes() else CLOSE_IN_RANGE
+	if _distance(seen) > reach:
+		return false
+	var wanted: Vector2 = _angles_to(seen.body_center())
+	return absf(wrapf(wanted.x - _player.yaw, -PI, PI)) <= deg_to_rad(CLOSE_IN_FACING)
+
+
+## 探知の技を使った。範囲の中でいちばん近い相手の場所へ向かう。
+func _hunt_revealed(radius: float) -> void:
+	var nearest: Player = null
+	for node: Node in get_tree().get_nodes_in_group("versus_players"):
+		var other: Player = node as Player
+		if other == null or other == _player or other.health <= 0 or other.get_world_3d() != _player.get_world_3d():
+			continue
+		if radius > 0.0 and _distance(other) > radius:
+			continue
+		if nearest == null or _distance(other) < _distance(nearest):
+			nearest = other
+	if nearest and brain.state != BotBrain.State.FIGHT:
+		_last_known = nearest.global_position
+		brain.alert()
+
+
+## 刀の効果が終わって素手のままなら、銃を持ち直す。
+func _rearm() -> void:
+	var weapon: Weapon = _player.weapon
+	if weapon.holstered and (_player.abilities == null or _player.abilities.blade() == null):
+		_player.input.select = 0

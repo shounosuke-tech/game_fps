@@ -87,6 +87,12 @@ func _set_flash(amount: float) -> void:
 		material.set_shader_parameter("flash", amount)
 
 
+## 光らせる色を変える (初めは赤)。
+func _set_flash_color(color: Color) -> void:
+	for material: ShaderMaterial in _materials:
+		material.set_shader_parameter("flash_color", color)
+
+
 ## 計算した姿勢を関節に当てはめる。size は身長の倍率、width は横幅の倍率、head は頭の大きさの倍率。
 func _apply_pose(yaw: float, size: float, width: float, head: float) -> void:
 	_root.rotation = Vector3(pose.fall, yaw, 0.0)

@@ -66,13 +66,14 @@ func cancel_reload() -> void:
 	reload_left = 0.0
 
 
-## リロードを始められたら true を返す。
-func start_reload() -> bool:
+## リロードを始められたら true を返す。time_multiplier はリロードの時間に掛ける倍率 (対戦の技)。
+func start_reload(time_multiplier: float = 1.0) -> bool:
 	if _settings.uses_heat() or is_reloading() or ammo >= _settings.magazine_size or reserve <= 0:
 		return false
 	_reload_total = _settings.reload_time
 	if ammo == 0 and not _settings.reload_one_by_one:
 		_reload_total += _settings.empty_reload_extra
+	_reload_total *= time_multiplier
 	reload_left = _reload_total
 	_buffer_left = -1.0
 	return true

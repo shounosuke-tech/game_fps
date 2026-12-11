@@ -20,6 +20,8 @@ const DARK: Color = Color("0a0a12")
 const NOTICE_TIME: float = 2.5
 ## ミニマップを出す所 (画面の左上)
 const MINIMAP_RECT: Rect2 = Rect2(4, 4, 48, 48)
+## スキルと ULT の欄を出す所 (画面の下の真ん中)
+const ABILITY_AT: Vector2 = Vector2(102, 148)
 
 var time_label: Label
 var score_label: Label
@@ -33,6 +35,8 @@ var hint_label: Label
 var protection_label: Label
 ## 左上のミニマップ (自分を真ん中に、向いている向きを上にする)
 var minimap: Minimap
+## 下の真ん中のスキルと ULT の欄
+var ability_panel: AbilityPanel
 var result_panel: Control
 ## 通信の待合室と、つながらないときの知らせ
 var lobby_panel: Control
@@ -64,6 +68,10 @@ func _ready() -> void:
 	minimap.position = MINIMAP_RECT.position
 	minimap.size = MINIMAP_RECT.size
 	root.add_child(minimap)
+	ability_panel = AbilityPanel.new()
+	ability_panel.position = ABILITY_AT
+	ability_panel.hide()
+	root.add_child(ability_panel)
 	time_label = _label(root, Rect2(0, 3, 320, 14), HORIZONTAL_ALIGNMENT_CENTER)
 	score_label = _label(root, Rect2(160, 3, 156, 14), HORIZONTAL_ALIGNMENT_RIGHT)
 	down_label = _label(root, Rect2(0, 56, 320, 30), HORIZONTAL_ALIGNMENT_CENTER)

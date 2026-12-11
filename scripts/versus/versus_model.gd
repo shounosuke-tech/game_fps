@@ -4,6 +4,12 @@ extends ToonFigure
 ## 姿勢は BodyPose で計算する。歩く、しゃがむ、上下を見る、撃つ、殴る、蹴る、倒れる。自分の体は自分には見せない。
 
 const HURT_TIME: float = 0.12
+## 撃たれた瞬間の色
+const HURT_COLOR: Color = Color("e8433f")
+## 技の効果が続いている間、体を技の色で光らせる強さ (基本と、揺れの幅) と、揺れの速さ (ラジアン/秒)
+const GLOW_BASE: float = 0.35
+const GLOW_PULSE: float = 0.15
+const GLOW_SPEED: float = 8.0
 ## 生き返った直後の守りの間、点滅する間隔 (秒)
 const BLINK_TIME: float = 0.1
 ## 倒れるのにかかる時間 (秒)
@@ -53,7 +59,7 @@ func _process(delta: float) -> void:
 	var blink_off: bool = _player.is_protected() and int(Time.get_ticks_msec() / (BLINK_TIME * 1000.0)) % 2 == 1
 	visible = not _player.local and not blink_off
 	_hurt_left = maxf(_hurt_left - delta, 0.0)
-	_set_flash(1.0 if _hurt_left > 0.0 else 0.0)
+	_show_flash()
 	_advance_walk(_player.global_position, delta, _player.health > 0)
 	if _player.health > 0:
 		_down_time = 0.0
@@ -236,3 +242,16 @@ func _build_gun() -> void:
 ## 身長の倍率。
 func _size() -> float:
 	return _character.body_scale if _character else 1.0
+
+
+## 撃たれた瞬間は赤く、技の効果が続いている間は技の色で、体を光らせる。
+func _show_flash() -> void:
+	var glow: Color = _player.abilities.glow_color() if _player.abilities else Color.TRANSPARENT
+	if _hurt_left > 0.0:
+		_set_flash_color(HURT_COLOR)
+		_set_flash(1.0)
+	elif glow.a > 0.0:
+		_set_flash_color(glow)
+		_set_flash(GLOW_BASE + GLOW_PULSE * sin(Time.get_ticks_msec() * 0.001 * GLOW_SPEED))
+	else:
+		_set_flash(0.0)

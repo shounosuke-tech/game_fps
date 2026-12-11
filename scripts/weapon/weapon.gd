@@ -397,7 +397,8 @@ func reload() -> void:
 	if holstered:
 		return
 	var from_empty: bool = state.ammo == 0
-	if state.start_reload():
+	var multiplier: float = _player.abilities.reload_time_multiplier() if _player.abilities else 1.0
+	if state.start_reload(multiplier):
 		_reload_marks = 0
 		_reload_from_empty = from_empty
 		if not settings.mag_out_sound:
@@ -616,7 +617,11 @@ func _swing(melee: Melee) -> void:
 	_jab = fist_settings.jab_distance
 	var from: Vector3 = _player.eye_position()
 	var aim: Vector3 = _player.aim_direction()
+	# 対戦の技 (刀) が効いている間は、届く距離と威力が上がる。
+	var blade: AbilitySettings = _player.abilities.blade() if _player.abilities else null
 	var reach: float = fist_settings.kick_range if kick else fist_settings.punch_range
+	if blade:
+		reach *= blade.melee_range_multiplier
 	var hit: Dictionary = _resolve(from, from + aim * reach)
 	fired.emit()
 	fire_shown.emit(null, melee)
@@ -633,7 +638,10 @@ func _swing(melee: Melee) -> void:
 	if not collider.has_method("take_damage") or _is_protected(collider):
 		_feedback(false, false, false)
 		return
-	var downed: bool = collider.call("take_damage", fist_settings.kick_damage if kick else fist_settings.punch_damage, _player)
+	var damage: int = fist_settings.kick_damage if kick else fist_settings.punch_damage
+	if blade:
+		damage = roundi(damage * blade.melee_damage_multiplier)
+	var downed: bool = collider.call("take_damage", damage, _player)
 	if downed:
 		_player.heal(Skill.kill_heal(_player.skill, _player.skill_settings))
 	var target: Player = _player_of(collider)

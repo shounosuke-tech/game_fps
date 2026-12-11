@@ -19,6 +19,11 @@ enum Look { RUNNER, BRUISER, GLITCH, VIPER, MEDIC, ANDROID }
 @export_range(0.1, 5.0, 0.05) var regen_rate_multiplier: float = 1.0
 @export_range(0.1, 5.0, 0.05) var regen_delay_multiplier: float = 1.0
 
+@export_group("技")
+## スキル (Q) と ULT (Z)。config/abilities/*.tres
+@export var skill: AbilitySettings
+@export var ult: AbilitySettings
+
 @export_group("体の大きさ")
 ## 身長の倍率。見た目、弾の当たり判定の高さ、目の高さに掛ける (1.0 で身長 1.8 m)
 @export_range(0.6, 1.4, 0.01) var body_scale: float = 1.0

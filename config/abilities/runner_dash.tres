@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="AbilitySettings" format=3]
+
+[ext_resource type="Script" path="res://scripts/ability/ability_settings.gd" id="1"]
+[ext_resource type="AudioStream" path="res://assets/sounds/abilities/dash.wav" id="sound"]
+
+[resource]
+script = ExtResource("1")
+name_key = "ABILITY_DASH"
+use_sound = ExtResource("sound")
+cooldown = 6.0
+dash_distance = 6.0
+dash_time = 0.2
+dash_follows_move = true
+bot_use = 0

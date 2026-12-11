@@ -2,6 +2,7 @@ class_name Minimap
 extends Control
 ## 対戦の画面の左上に出すミニマップ。自分を真ん中に置き、自分の向いている向きを上にして回す。
 ## 他の人 (敵) は出さない。拾える落ちている銃は + の印で出す。
+## 対戦の技 (探知) が効いている間だけ、範囲の中の相手を赤い点で出す。
 ## 自分が撃った向きを黄色い短い線で、撃たれた向きを赤い短い線 (真ん中から離した所) で、しばらく出す。相手の居場所は出さない。地形は MapLayout の、足の高さから見た絵 (壁、低い物、床、下の階)。
 
 const YELLOW: Color = Color("f2c14e")
@@ -95,6 +96,10 @@ func _draw() -> void:
 		var color: Color = GUN_COLOR if mark[1] else GUN_OTHER_LEVEL_COLOR
 		draw_rect(Rect2(at + Vector2(-1, 0), Vector2(3, 1)), color)
 		draw_rect(Rect2(at + Vector2(0, -1), Vector2(1, 3)), color)
+	# 欄の外の相手は、欄の縁に寄せて出す。
+	for at: Vector2 in enemy_marks():
+		var inside: Vector2 = at.round().clamp(Vector2(2, 2), size - Vector2(2, 2))
+		draw_rect(Rect2(inside - Vector2.ONE, Vector2(2, 2)), HURT_COLOR)
 	var shot: Array[Vector2] = shot_mark()
 	if not shot.is_empty():
 		_draw_pixel_line(shot[0], shot[1], YELLOW)
@@ -198,3 +203,22 @@ func _draw_pixel_line(from: Vector2, to: Vector2, color: Color) -> void:
 	var steps: int = maxi(ceili(from.distance_to(to)), 1)
 	for i: int in steps + 1:
 		draw_rect(Rect2(from.lerp(to, float(i) / steps).floor(), Vector2.ONE), color)
+
+
+## 技 (探知) で映している相手の位置 (この欄の中の座標)。技が効いていなければ空。
+func enemy_marks() -> Array[Vector2]:
+	var marks: Array[Vector2] = []
+	if not is_inside_tree() or not is_instance_valid(player) or player.abilities == null:
+		return marks
+	var radius: float = player.abilities.reveal_radius()
+	if radius == 0.0:
+		return marks
+	for node: Node in get_tree().get_nodes_in_group("versus_players"):
+		var other: Player = node as Player
+		if other == null or other == player or other.health <= 0:
+			continue
+		var at: Vector3 = other.global_position
+		if radius > 0.0 and Vector2(at.x - player.global_position.x, at.z - player.global_position.z).length() > radius:
+			continue
+		marks.append(to_map(Vector2(at.x, at.z)))
+	return marks

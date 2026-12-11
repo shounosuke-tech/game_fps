@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="AbilitySettings" format=3]
+
+[ext_resource type="Script" path="res://scripts/ability/ability_settings.gd" id="1"]
+[ext_resource type="AudioStream" path="res://assets/sounds/abilities/wall.wav" id="sound"]
+
+[resource]
+script = ExtResource("1")
+name_key = "ABILITY_BARRIER"
+use_sound = ExtResource("sound")
+cooldown = 14.0
+deploy = 1
+deploy_time = 5.0
+deploy_distance = 1.5
+bot_use = 3
+bot_health_share = 0.6

@@ -73,6 +73,8 @@ func _run() -> void:
 	await _test_bounce_self()
 	await _test_minimap()
 	await _test_spin_sound()
+	_test_ability_state()
+	await _test_abilities()
 	await _test_gun_view()
 	_test_body_pose()
 	await _test_versus_model()
@@ -2324,6 +2326,24 @@ func _test_net_match() -> void:
 	await _seconds(0.6)
 	_check("自分も決めた時間で生き返る", me.health == me.max_health and client._hud.down_label.text == "" and me.global_position.distance_to(me_on_host.global_position) < 0.5, [me.health, me.global_position])
 
+	# 技: 参加者が押したスキルは部屋で効き、使った回数とたまり具合は参加者にも届く。置いた物は参加者の画面にも出る。
+	me_on_host.health = 60
+	await _seconds(0.2)
+	me.input.skill_pressed = true
+	await _seconds(0.5)
+	_check("技: 参加者のスキルは部屋で効き、使った回数がそろう", me_on_host.health >= 60 + me_on_host.abilities.skill.heal_amount and me_on_host.abilities.skill_uses == 1 and me.abilities.skill_uses == 1 and me.abilities.skill_left > 0.0, [me_on_host.health, me_on_host.abilities.skill_uses, me.abilities.skill_uses])
+	me_on_host.abilities.ult_charge = 0.75
+	await _seconds(0.3)
+	_check("技: ULT のたまり具合は部屋から届く", me.abilities.ult_charge > 0.7, me.abilities.ult_charge)
+	var sentry: AbilitySettings = load("res://config/abilities/android_sentry.tres") as AbilitySettings
+	for side: VersusMain in [host, client]:
+		side.players[1].abilities.ult = sentry
+	target.abilities.ult_charge = 1.0
+	(target.get_node("Abilities") as AbilityUser).use(AbilityState.Slot.ULT)
+	await _seconds(0.4)
+	var shown_turret: AbilityTurret = client._deployables.get(0) as AbilityTurret
+	_check("技: 部屋で置いた砲台は、参加者の画面にも出る (当たりは部屋が決める)", host._deployables.size() == 1 and (host._deployables[0] as AbilityDeployable).authority and shown_turret != null and not shown_turret.authority, [host._deployables.size(), client._deployables.size()])
+
 	# 床の銃は部屋が拾う判定をし、拾った銃は参加者の手にも届く。
 	var smg_host: GunPickup = host.find_child("SmgNorth", true, false) as GunPickup
 	var smg_client: GunPickup = client.find_child("SmgNorth", true, false) as GunPickup
@@ -2920,5 +2940,193 @@ func _test_spin_sound() -> void:
 	await _seconds(cutter.spin_down_time + 0.5)
 	_check("刃の音: 他の人の刃は、撃った知らせが続く間だけ鳴る", remote and not other.weapon._spin_sound_3d.playing, [remote, other.weapon._spin_sound_3d.playing])
 	for node: Node in [me, other]:
+		node.queue_free()
+	await _seconds(0.1)
+
+
+## 対戦の技の状態: スキルは間隔をあけて使える。ULT は時間とダメージでたまり、効果の間はたまらない。効果は倍率を重ねる。
+func _test_ability_state() -> void:
+	var dash: AbilitySettings = load("res://config/abilities/runner_dash.tres") as AbilitySettings
+	var overdrive: AbilitySettings = load("res://config/abilities/runner_overdrive.tres") as AbilitySettings
+	var state: AbilityState = AbilityState.new(dash, overdrive)
+	var first: bool = state.use(AbilityState.Slot.SKILL) == dash
+	var blocked: bool = state.use(AbilityState.Slot.SKILL) == null
+	state.advance(dash.cooldown + 0.01, true)
+	_check("技: スキルは使うと、決めた時間たつまで使えない", first and blocked and state.can_use(AbilityState.Slot.SKILL), state.skill_left)
+	state.advance(overdrive.charge_time * 0.5, true)
+	var by_time: float = state.ult_charge
+	state.advance(10.0, false)
+	var while_down: float = state.ult_charge
+	state.add_damage(overdrive.charge_damage * 0.5)
+	_check("技: ULT は時間とダメージでたまり、倒れている間は時間ではたまらない", is_equal_approx(by_time, (dash.cooldown + 0.01) / overdrive.charge_time + 0.5) and is_equal_approx(while_down, by_time) and state.can_use(AbilityState.Slot.ULT), [by_time, while_down, state.ult_charge])
+	state.use(AbilityState.Slot.ULT)
+	state.add_damage(500.0)
+	state.advance(1.0, true)
+	_check("技: ULT の効果の間は倍率がかかり、ULT はたまらない", state.ult_charge == 0.0 and is_equal_approx(state.speed_multiplier(), overdrive.speed_multiplier) and is_equal_approx(state.reload_time_multiplier(), overdrive.reload_time_multiplier), [state.ult_charge, state.speed_multiplier()])
+	state.advance(overdrive.duration, true)
+	_check("技: 効果は決めた時間で切れる", not state.is_active(AbilityState.Slot.ULT) and state.speed_multiplier() == 1.0 and state.ult_charge > 0.0, state.ult_charge)
+	var scan: AbilityState = AbilityState.new(load("res://config/abilities/glitch_pulse.tres"), load("res://config/abilities/glitch_scan.tres"))
+	scan.use(AbilityState.Slot.SKILL)
+	var near: float = scan.reveal_radius()
+	scan.ult_charge = 1.0
+	scan.use(AbilityState.Slot.ULT)
+	var everywhere: float = scan.reveal_radius()
+	scan.end_effects()
+	_check("技: 探知は範囲を、全域スキャンはマップ全体を映す。倒れると効果は消える", near == 20.0 and everywhere < 0.0 and scan.reveal_radius() == 0.0, [near, everywhere])
+	# 通信: 手元で先に使った分は、部屋の知らせが追いつくまで残す。部屋が断ったら、しばらくして部屋の値に戻す。
+	var mine: AbilityState = AbilityState.new(dash, overdrive)
+	mine.use(AbilityState.Slot.SKILL)
+	var fresh: Array[AbilityState.Slot] = mine.apply_packed([0.0, 0.2, 0, 0, 0.0, 0.0])
+	var kept: bool = mine.skill_left > 0.0 and is_equal_approx(mine.ult_charge, 0.2)
+	mine.advance(AbilityState.PREDICTION_GRACE + 0.1, true)
+	mine.apply_packed([0.0, 0.2, 0, 0, 0.0, 0.0])
+	var other: AbilityState = AbilityState.new(dash, overdrive)
+	var seen: Array[AbilityState.Slot] = other.apply_packed([5.0, 0.0, 1, 0, 0.0, 0.0])
+	_check("技: 通信で、手元の先行を残し、断られたら戻し、他の人の新しい使用を見分ける", kept and fresh.is_empty() and mine.skill_left == 0.0 and seen == [AbilityState.Slot.SKILL] and other.skill_left == 5.0, [kept, mine.skill_left, seen])
+	var input: PlayerInput = PlayerInput.new()
+	input.skill_pressed = true
+	input.ult_pressed = true
+	var copy: PlayerInput = PlayerInput.new()
+	NetInput.apply(NetInput.encode(1, input, 0.0, 0.0, 0.0), copy)
+	_check("技: スキルと ULT を押したことは、通信の入力で届く", copy.skill_pressed and copy.ult_pressed, [copy.skill_pressed, copy.ult_pressed])
+
+
+## 体に技を持たせる (試合の画面と同じく、体の子に AbilityUser を置く)。
+func _give_abilities(player: Player, character_file: String) -> AbilityUser:
+	var character: CharacterSettings = load("res://config/characters/%s.tres" % character_file) as CharacterSettings
+	var user: AbilityUser = AbilityUser.new(character.skill, character.ult)
+	user.name = "Abilities"
+	player.add_child(user)
+	return user
+
+
+## 対戦の技を、試合と同じ体で使う。
+func _test_abilities() -> void:
+	# ランナー: ダッシュで前へ素早く進む。全力疾走で速くなる。
+	var runner: Player = _spawn_versus(Vector3(-4, 0.05, 8), false)
+	_give_abilities(runner, "runner")
+	await _seconds(0.3)
+	var start: Vector3 = runner.global_position
+	runner.yaw = 0.0
+	runner.input.skill_pressed = true
+	await _seconds(0.4)
+	var dashed: float = Vector2(runner.global_position.x - start.x, runner.global_position.z - start.z).length()
+	_check("技: ダッシュで約6m 進む", dashed > 5.0 and dashed < 7.0 and runner.abilities.skill_left > 0.0, dashed)
+	runner.queue_free()
+
+	# ブルーザー: 突進で前の相手に当たると、威力を与えて押し飛ばす。装甲で受けるダメージが半分。
+	var bruiser: Player = _spawn_versus(Vector3(-4, 0.05, 8), false)
+	var bruiser_user: AbilityUser = _give_abilities(bruiser, "bruiser")
+	var target: Player = _spawn_versus(Vector3(-4, 0.05, 5), false)
+	await _seconds(0.3)
+	var landed: Array[bool] = []
+	bruiser_user.landed.connect(func(downed: bool) -> void: landed.append(downed))
+	var target_before: Vector3 = target.global_position
+	bruiser.yaw = 0.0
+	bruiser.input.skill_pressed = true
+	await _seconds(0.5)
+	var ram: AbilitySettings = bruiser.abilities.skill
+	_check("技: 突進で前の相手に当たり、威力を与えて押し飛ばす", target.health == target.max_health - ram.hit_damage and landed == [false] and target.global_position.distance_to(target_before) > 0.3, [target.health, landed, target.global_position])
+	_check("技: 相手に与えたダメージで ULT がたまる", bruiser.abilities.ult_charge >= float(ram.hit_damage) / bruiser.abilities.ult.charge_damage, bruiser.abilities.ult_charge)
+	bruiser.abilities.ult_charge = 1.0
+	bruiser.input.ult_pressed = true
+	await physics_frame
+	await physics_frame
+	var health_before: int = bruiser.health
+	bruiser.take_damage(40, target)
+	_check("技: 装甲の間は、受けるダメージが半分", health_before - bruiser.health == 20, health_before - bruiser.health)
+	for node: Node in [bruiser, target]:
+		node.queue_free()
+
+	# メディック: 回復注射で体力が戻り、全身修復で満タンになって、さらに続けて回復する。
+	var medic: Player = _spawn_versus(Vector3(-4, 0.05, 8), false)
+	_give_abilities(medic, "medic")
+	await _seconds(0.2)
+	medic.health = 30
+	medic.input.skill_pressed = true
+	await _seconds(0.1)
+	var after_stim: int = medic.health
+	medic.health = 20
+	medic.abilities.ult_charge = 1.0
+	medic.input.ult_pressed = true
+	await _seconds(0.1)
+	var after_repair: int = medic.health
+	medic.health = 50
+	await _seconds(1.0)
+	_check("技: 回復注射で戻り、全身修復で満タンになり、続けて回復する", after_stim == 30 + medic.abilities.skill.heal_amount and after_repair == medic.max_health and medic.health >= 50 + 25, [after_stim, after_repair, medic.health])
+	medic.queue_free()
+
+	# バイパー: 抜刀で銃をしまい、殴る威力と届く距離が上がる。
+	var viper: Player = _spawn_versus(Vector3(-4, 0.05, 8), false)
+	_give_abilities(viper, "viper")
+	var dummy: Player = _spawn_versus(Vector3(-4, 0.05, 5.9), false)
+	await _seconds(0.3)
+	viper.yaw = 0.0
+	viper.pitch = atan2(1.0 - 1.6, 2.1)
+	viper.abilities.ult_charge = 1.0
+	viper.input.ult_pressed = true
+	await _seconds(0.4)
+	var holstered: bool = viper.weapon.holstered
+	viper.input.shoot_pressed = true
+	await _seconds(0.3)
+	var blade: AbilitySettings = viper.abilities.ult
+	var punch: int = roundi(viper.weapon.fist_settings.punch_damage * blade.melee_damage_multiplier)
+	_check("技: 抜刀で素手になり、2m 先まで強く斬れる", holstered and dummy.health == dummy.max_health - punch, [holstered, dummy.health, punch])
+	for node: Node in [viper, dummy]:
+		node.queue_free()
+
+	# アンドロイド: 防壁は弾を止める。砲台は置いた人以外の相手を撃つ。
+	var android: Player = _spawn_versus(Vector3(-4, 0.05, 8), false)
+	var android_user: AbilityUser = _give_abilities(android, "android")
+	var enemy: Player = _spawn_versus(Vector3(-4, 0.05, 0), false)
+	await _seconds(0.3)
+	android.yaw = 0.0
+	var wall: AbilityWall = AbilityWall.new()
+	wall.setup(AbilityDeployable.place_in_front(android, 1.5), android, android_user.state.skill, 0, true)
+	root.add_child(wall)
+	await physics_frame
+	var through: Dictionary = android.weapon.cast(android.eye_position(), android.eye_position() + Vector3.FORWARD * 5.0, Player.WORLD_MASK)
+	_check("技: 防壁は前に立ち、弾を止める", not through.is_empty() and absf(through["position"].z - (android.global_position.z - 1.5 + 0.15)) < 0.05, through.get("position"))
+	wall.queue_free()
+	var turret: AbilityTurret = AbilityTurret.new()
+	turret.setup(AbilityDeployable.place_in_front(android, 1.2), android, android_user.state.ult, 1, true)
+	root.add_child(turret)
+	await _seconds(1.0)
+	_check("技: 砲台は近くの相手を撃ち、置いた人は撃たない", enemy.health < enemy.max_health and android.health == android.max_health and turret.find_target() == enemy, [enemy.health, android.health])
+	await _seconds(android_user.state.ult.deploy_time)
+	_check("技: 置いた物は決めた時間で消える", not is_instance_valid(turret), is_instance_valid(turret))
+	enemy.queue_free()
+
+	# グリッチ: 探知パルスの間は、範囲の中の相手がミニマップに出る。
+	var glitch: Player = _spawn_versus(Vector3(-4, 0.05, 8), false)
+	_give_abilities(glitch, "glitch")
+	var near_enemy: Player = _spawn_versus(Vector3(4, 0.05, 8), false)
+	var minimap: Minimap = Minimap.new()
+	minimap.size = Vector2(48, 48)
+	minimap.player = glitch
+	root.add_child(minimap)
+	await _seconds(0.2)
+	var hidden: int = minimap.enemy_marks().size()
+	glitch.input.skill_pressed = true
+	await _seconds(0.1)
+	var shown: int = minimap.enemy_marks().size()
+	await _seconds(glitch.abilities.skill.duration)
+	_check("技: 探知パルスの間だけ、相手がミニマップに出る", hidden == 0 and shown >= 1 and minimap.enemy_marks().is_empty(), [hidden, shown])
+
+	# ボット: 体力が減ったメディックは回復注射を使う。撃ち合っていない間は探知を使う。
+	var bot: Player = _spawn_versus(Vector3(4, 0.05, 4), true)
+	_give_abilities(bot, "medic")
+	await _seconds(0.2)
+	var controller: BotController = bot.get_node("Bot") as BotController
+	bot.health = 40
+	var wants_heal: bool = controller.wants_ability(bot.abilities, AbilityState.Slot.SKILL, null)
+	await _seconds(0.3)
+	var scout: Player = _spawn_versus(Vector3(4, 0.05, 2), true)
+	_give_abilities(scout, "glitch")
+	await _seconds(0.1)
+	var scout_controller: BotController = scout.get_node("Bot") as BotController
+	var used_pulse: bool = scout.abilities.skill_uses > 0
+	_check("技: ボットは体力が減ると回復注射を使い、落ち着いている間は探知を使う", wants_heal and bot.health > 40 and (used_pulse or scout_controller.brain.state == BotBrain.State.FIGHT), [wants_heal, bot.health, used_pulse])
+	for node: Node in [android, glitch, near_enemy, minimap, bot, scout]:
 		node.queue_free()
 	await _seconds(0.1)

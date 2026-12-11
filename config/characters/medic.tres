@@ -1,6 +1,8 @@
 [gd_resource type="Resource" script_class="CharacterSettings" format=3]
 
 [ext_resource type="Script" path="res://scripts/versus/character_settings.gd" id="1"]
+[ext_resource type="Resource" path="res://config/abilities/medic_stim.tres" id="skill"]
+[ext_resource type="Resource" path="res://config/abilities/medic_repair.tres" id="ult"]
 
 [resource]
 script = ExtResource("1")
@@ -10,6 +12,8 @@ max_health = 180
 speed_multiplier = 1.0
 regen_rate_multiplier = 1.6
 regen_delay_multiplier = 0.6
+skill = ExtResource("skill")
+ult = ExtResource("ult")
 body_scale = 1.0
 width_scale = 1.0
 head_scale = 1.0

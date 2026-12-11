@@ -98,7 +98,7 @@ func _page() -> VBoxContainer:
 func _build_versus_page() -> void:
 	var page: VBoxContainer = _page()
 	# 欄が多いので、間を詰めて「戻る」まで画面に収める。
-	page.add_theme_constant_override("separation", 3)
+	page.add_theme_constant_override("separation", 2)
 	_versus_page = page
 	page.hide()
 	var heading: Label = Label.new()
@@ -127,7 +127,7 @@ func _build_versus_page() -> void:
 	lower.add_theme_constant_override("separation", 6)
 	page.add_child(lower)
 	var column: VBoxContainer = VBoxContainer.new()
-	column.add_theme_constant_override("separation", 3)
+	column.add_theme_constant_override("separation", 2)
 	lower.add_child(column)
 	lower.add_child(map_preview)
 	bots_button = _button(column, "TITLE_WITH_BOTS")

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="AbilitySettings" format=3]
+
+[ext_resource type="Script" path="res://scripts/ability/ability_settings.gd" id="1"]
+[ext_resource type="AudioStream" path="res://assets/sounds/abilities/slash.wav" id="sound"]
+
+[resource]
+script = ExtResource("1")
+name_key = "ABILITY_LUNGE"
+use_sound = ExtResource("sound")
+cooldown = 8.0
+dash_distance = 4.0
+dash_time = 0.2
+hit_damage = 70
+hit_reach = 1.4
+bot_use = 1

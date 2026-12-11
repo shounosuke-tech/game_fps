@@ -84,6 +84,9 @@ var _next_drop_id: int = 0
 ## 床の銃。番号で部屋と参加者の物を対応させる。マップに置いた物は 0 から順に番号を付ける
 var _guns: Dictionary[int, GunPickup] = {}
 var _next_gun_id: int = 0
+## 技で置いた物 (壁、砲台)。番号で部屋と参加者の物を対応させる
+var _deployables: Dictionary[int, AbilityDeployable] = {}
+var _next_deploy_id: int = 0
 var _paused: bool = false
 # 部屋だけが使う
 ## 参加者が待合室で選んだキャラクター (通信の番号 → キャラクターの番号)
@@ -281,6 +284,11 @@ func _add_player(slot: int, owner: int, character_index: int = 0) -> Player:
 		player.simulate = false
 	if owner == BOT_OWNER and mode != Mode.CLIENT:
 		_add_bot(player)
+	var abilities: AbilityUser = AbilityUser.new(character.skill if character else null, character.ult if character else null)
+	abilities.name = "Abilities"
+	# 体力やダメージ、置く物は、部屋 (と通信なし) が決める。
+	abilities.authority = mode != Mode.CLIENT
+	player.add_child(abilities)
 	players.append(player)
 	owners.append(owner)
 	characters.append(character_index)
@@ -300,6 +308,8 @@ func _add_player(slot: int, owner: int, character_index: int = 0) -> Player:
 	if mode != Mode.CLIENT:
 		player.died.connect(_on_player_died.bind(player))
 		player.attacked.connect(_on_attacked.bind(slot))
+		abilities.used.connect(_on_ability_used.bind(slot))
+		abilities.pushed.connect(_on_pushed)
 	if mode == Mode.HOST:
 		player.weapon.fired.connect(_on_fired.bind(slot))
 		player.weapon.pushed.connect(_on_pushed)
@@ -307,6 +317,7 @@ func _add_player(slot: int, owner: int, character_index: int = 0) -> Player:
 			_queues[slot] = InputQueue.new()
 			player.weapon.resolver = _resolve_shot.bind(slot)
 			player.weapon.shot_landed.connect(_on_remote_landed.bind(slot))
+			abilities.landed.connect(func(downed: bool) -> void: _on_remote_landed(true, downed, false, slot))
 	elif mode == Mode.CLIENT and mine:
 		# 他の人への当たりは部屋が決める。手元では壁に当たった跡だけを出す。
 		player.weapon.resolver = func(from: Vector3, to: Vector3, _include_self: bool) -> Dictionary:
@@ -338,6 +349,11 @@ func _clear_match() -> void:
 	_regens.clear()
 	_drops.clear()
 	_reset_guns()
+	for thing: AbilityDeployable in _deployables.values():
+		if is_instance_valid(thing):
+			thing.queue_free()
+	_deployables.clear()
+	_next_deploy_id = 0
 	_respawn_left.clear()
 	_queues.clear()
 	_view_times.clear()
@@ -660,6 +676,46 @@ func _show_remote_fire(slot: int, code: int) -> void:
 		weapon.show_remote_fire(settings.weapons[code])
 
 
+## 部屋 (と通信なし): slot の人が技を使った。置く物があれば出し、参加者にも出させる。
+func _on_ability_used(ability_slot: AbilityState.Slot, ability: AbilitySettings, slot: int) -> void:
+	if ability.deploy == AbilitySettings.Deploy.NONE:
+		return
+	var id: int = _next_deploy_id
+	_next_deploy_id += 1
+	var at: Transform3D = AbilityDeployable.place_in_front(players[slot], ability.deploy_distance)
+	_spawn_deployable(id, slot, ability_slot, at)
+	if mode == Mode.HOST:
+		session.send(0, "deploy", [id, slot, ability_slot, at.origin, players[slot].yaw])
+
+
+## 技で置く物を出す。参加者の画面では、決める側ではない (見た目と当たりだけ)。
+func _spawn_deployable(id: int, slot: int, ability_slot: int, at: Transform3D) -> void:
+	if slot < 0 or slot >= players.size() or players[slot].abilities == null:
+		return
+	var ability: AbilitySettings = players[slot].abilities.settings_of(ability_slot as AbilityState.Slot)
+	if ability == null:
+		return
+	var thing: AbilityDeployable
+	match ability.deploy:
+		AbilitySettings.Deploy.WALL:
+			thing = AbilityWall.new()
+		AbilitySettings.Deploy.TURRET:
+			var turret: AbilityTurret = AbilityTurret.new()
+			if mode == Mode.HOST:
+				turret.fired_at.connect(func(to: Vector3) -> void: session.send(0, "turret", [id, to], false))
+			thing = turret
+		_:
+			return
+	thing.name = "Deployable%d" % id
+	thing.setup(at, players[slot], ability, id, mode != Mode.CLIENT)
+	thing.tree_exited.connect(func() -> void:
+		if _deployables.get(id) == thing:
+			_deployables.erase(id)
+	)
+	_deployables[id] = thing
+	_world.add_child(thing)
+
+
 ## 部屋: 蹴られた人が通信の参加者なら、押されたことを伝える。
 func _on_pushed(target: Player, push: Vector3) -> void:
 	var slot: int = id_of(target)
@@ -669,6 +725,7 @@ func _on_pushed(target: Player, push: Vector3) -> void:
 
 func _update_hud() -> void:
 	_hud.minimap.player = local_player
+	_hud.ability_panel.show_state(local_player.abilities if local_player else null)
 	if local_player == null:
 		_hud.show_status(rules.time_left, 0, 1)
 		_hud.show_hint("")
@@ -894,7 +951,8 @@ func _send_snapshot(now: float) -> void:
 	for slot: int in players.size():
 		var player: Player = players[slot]
 		var ack: int = _queues[slot].last_seq if _queues.has(slot) else -1
-		bodies.append([player.global_position, player.yaw, player.pitch, player.body_height(), player.health, _lives[slot], ack, _held_code(player.weapon)])
+		var ability: Array = player.abilities.pack() if player.abilities else []
+		bodies.append([player.global_position, player.yaw, player.pitch, player.body_height(), player.health, _lives[slot], ack, _held_code(player.weapon), ability])
 	session.send(0, "snap", [now, rules.time_left, bodies], false)
 
 
@@ -1075,6 +1133,13 @@ func _on_message(from: int, kind: String, data: Variant) -> void:
 		"hit":
 			if local_player:
 				local_player.weapon.confirm_hit(bool(data[0]), bool(data[1]))
+		"deploy":
+			var spot: Transform3D = Transform3D(Basis(Vector3.UP, float(data[4])), data[3])
+			_spawn_deployable(int(data[0]), int(data[1]), int(data[2]), spot)
+		"turret":
+			var turret: AbilityTurret = _deployables.get(int(data[0])) as AbilityTurret
+			if is_instance_valid(turret):
+				turret.show_fire(data[1])
 		"hurt_from":
 			_hud.minimap.show_hurt(Vector2(float(data[0]), float(data[1])))
 		"drop":
@@ -1125,6 +1190,10 @@ func _client_snapshot(data: Array) -> void:
 			_histories[slot].add(PoseHistory.Pose.new(server_time, body[0], body[1], body[2], body[3], int(body[4]) > 0, life))
 			if body.size() > 7:
 				_show_held(slot, int(body[7]))
+		if body.size() > 8 and typeof(body[8]) == TYPE_ARRAY:
+			var abilities: AbilityUser = player.get_node_or_null("Abilities") as AbilityUser
+			if abilities:
+				abilities.apply_packed(body[8])
 		if life != _lives[slot]:
 			continue
 		player.apply_server_health(body[4])

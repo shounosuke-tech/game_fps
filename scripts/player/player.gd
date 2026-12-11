@@ -55,6 +55,8 @@ var max_health: int = 0
 var character: CharacterSettings
 ## 撃たれても体力が減らない残り時間 (秒)。対戦で、生き返った直後に使う
 var protected_left: float = 0.0
+## 対戦のスキルと ULT の状態 (AbilityUser が入れる)。null なら技を持たない (1人用)
+var abilities: AbilityState = null
 
 var yaw: float = 0.0
 var pitch: float = 0.0
@@ -100,6 +102,9 @@ var _previous_move: Vector2 = Vector2.ZERO
 ## 弾が当たる部位。対戦用の体にだけある。
 var _hitboxes: Array[Hitbox] = []
 var _body_layer: int
+## 突進の残り時間 (秒) と速さ (m/s、水平)
+var _dash_left: float = 0.0
+var _dash_velocity: Vector3 = Vector3.ZERO
 
 @onready var weapon: Weapon = $Camera/Weapon
 @onready var _camera: Camera3D = $Camera
@@ -159,6 +164,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		input.select = Loadout.HOLSTERED
 	elif event.is_action_pressed("interact"):
 		input.interact_pressed = true
+	elif event.is_action_pressed("skill"):
+		input.skill_pressed = true
+	elif event.is_action_pressed("ult"):
+		input.ult_pressed = true
 	elif event is InputEventMouseButton:
 		# ホイールの1目盛りで、1回の更新だけ前へ進む (ホイールでのタップストレイフ)、またはジャンプする。
 		if event.is_action_pressed(&"move_forward_alt"):
@@ -191,6 +200,9 @@ func _physics_process(delta: float) -> void:
 		return
 	_update_crouch(delta)
 	is_aiming = input.aim and weapon.equipped and not weapon.holstered and _mantle_left <= 0.0
+	if _dash_left > 0.0:
+		_process_dash(delta)
+		return
 	if _mantle_left > 0.0:
 		_process_mantle(delta)
 		return
@@ -303,9 +315,16 @@ func add_recoil(degrees: float, recovery_time: float, climb: float = 0.0, side: 
 func take_damage(amount: int, source: Node = null) -> bool:
 	if health <= 0 or is_protected():
 		return false
+	if abilities:
+		amount = maxi(roundi(amount * abilities.damage_taken_multiplier()), 1)
+	var before: int = health
 	health = maxi(health - amount, 0)
 	if source != null:
 		last_attacker = source
+	# 相手に与えたダメージで、相手の ULT がたまる。
+	var attacker: Player = source as Player
+	if attacker and attacker != self and attacker.abilities:
+		attacker.abilities.add_damage(before - health)
 	if local:
 		_hurt_sound.play()
 	damaged.emit()
@@ -391,6 +410,7 @@ func respawn(at: Transform3D, reserve: int) -> void:
 	is_climbing = false
 	is_aiming = false
 	aim_amount = 0.0
+	_dash_left = 0.0
 	_jump_buffer_left = 0.0
 	_ground_time = 0.0
 	_tap_strafes_left = 0
@@ -428,6 +448,48 @@ func push(amount: Vector3) -> void:
 		return
 	velocity += amount
 	_mantle_left = 0.0
+
+
+## 対戦の技: direction (水平) へ、time 秒で distance (m) だけまっすぐ突進する。突進中は重力も操作も効かない。
+func start_dash(direction: Vector3, distance: float, time: float) -> void:
+	var flat: Vector3 = Vector3(direction.x, 0.0, direction.z)
+	if flat.is_zero_approx() or time <= 0.0:
+		return
+	_dash_velocity = flat.normalized() * distance / time
+	_dash_left = time
+	_mantle_left = 0.0
+	is_sliding = false
+	is_climbing = false
+
+
+func is_dashing() -> bool:
+	return _dash_left > 0.0
+
+
+## 突進している向き (水平、長さ1)。突進していなければ向いている向き。
+func dash_direction() -> Vector3:
+	if _dash_velocity.is_zero_approx():
+		return Vector3.FORWARD.rotated(Vector3.UP, yaw)
+	return _dash_velocity.normalized()
+
+
+## 突進をやめる。勢いは走る速さまで落とす。
+func stop_dash() -> void:
+	if _dash_left <= 0.0:
+		return
+	_dash_left = 0.0
+	velocity = _dash_velocity.limit_length(settings.sprint_speed)
+
+
+func _process_dash(delta: float) -> void:
+	velocity = _dash_velocity
+	var start: Vector3 = global_position
+	move_and_slide()
+	_dash_left = maxf(_dash_left - delta, 0.0)
+	if _dash_left <= 0.0:
+		_dash_left = 0.01
+		stop_dash()
+	_update_eye(start, false, is_on_floor(), delta)
 
 
 ## 体力を回復する。最大を超える分は回復しない。実際に回復した量を返す。
@@ -487,6 +549,8 @@ func _target_speed() -> float:
 	if is_aiming:
 		# のぞき込んでいる間は走れない。狙撃銃などは、さらに遅くなる。
 		speed = minf(speed, settings.aim_speed * weapon.settings.ads_move_multiplier)
+	if abilities:
+		speed *= abilities.speed_multiplier()
 	return speed * (character.speed_multiplier if character else 1.0)
 
 

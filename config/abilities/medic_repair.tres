@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="AbilitySettings" format=3]
+
+[ext_resource type="Script" path="res://scripts/ability/ability_settings.gd" id="1"]
+[ext_resource type="AudioStream" path="res://assets/sounds/abilities/ult.wav" id="sound"]
+
+[resource]
+script = ExtResource("1")
+name_key = "ABILITY_REPAIR"
+use_sound = ExtResource("sound")
+glow_color = Color(0.31, 0.722, 0.659, 1)
+charge_time = 150.0
+charge_damage = 800.0
+heal_amount = -1
+duration = 6.0
+heal_per_second = 30.0
+bot_use = 2
+bot_health_share = 0.35

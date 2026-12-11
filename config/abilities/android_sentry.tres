@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="AbilitySettings" format=3]
+
+[ext_resource type="Script" path="res://scripts/ability/ability_settings.gd" id="1"]
+[ext_resource type="AudioStream" path="res://assets/sounds/abilities/ult.wav" id="sound"]
+[ext_resource type="AudioStream" path="res://assets/sounds/abilities/turret_shot.wav" id="turret"]
+
+[resource]
+script = ExtResource("1")
+name_key = "ABILITY_SENTRY"
+use_sound = ExtResource("sound")
+charge_time = 150.0
+charge_damage = 800.0
+glow_color = Color(0.878, 0.478, 0.165, 1)
+deploy = 2
+deploy_time = 12.0
+duration = 12.0
+deploy_distance = 1.2
+turret_range = 25.0
+turret_rate = 5.0
+turret_damage = 8
+turret_spread = 2.0
+turret_sound = ExtResource("turret")
+bot_use = 0
