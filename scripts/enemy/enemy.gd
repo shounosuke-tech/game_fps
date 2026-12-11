@@ -9,14 +9,6 @@ const WORLD_MASK: int = 0b1
 const ACCELERATION: float = 30.0
 const GRAVITY: float = 22.0
 const PATH_INTERVAL: float = 0.2
-const HURT_TIME: float = 0.12
-const WALK_FRAME_TIME: float = 0.18
-## 攻撃した瞬間の絵を見せる時間 (秒)。絵が6枚ある敵だけ使う。
-const ATTACK_POSE_TIME: float = 0.3
-const FRAME_WINDUP: int = 2
-const FRAME_HURT: int = 3
-const FRAME_DOWN: int = 4
-const FRAME_ATTACK: int = 5
 
 @export var settings: EnemySettings
 ## 倒れたときに落とす物。空なら何も落とさない。
@@ -27,14 +19,11 @@ var brain: EnemyBrain
 
 var _player: Player
 var _path_wait: float = 0.0
-var _hurt_left: float = 0.0
-var _attack_pose_left: float = 0.0
-var _walk_time: float = 0.0
 var _tween: Tween
 var _contact_wait: float = 0.0
 
 @onready var _agent: NavigationAgent3D = $Agent
-@onready var _sprite: Sprite3D = $Sprite
+@onready var _model: EnemyModel = $Model
 @onready var _notice_mark: Sprite3D = $NoticeMark
 @onready var _eye: Marker3D = $Eye
 @onready var _hitboxes: Array[Hitbox] = [$Head, $Body]
@@ -65,11 +54,11 @@ func _physics_process(delta: float) -> void:
 				_windup_sound.play()
 			EnemyBrain.Event.FIRED:
 				_attack_sound.play()
-				_attack_pose_left = ATTACK_POSE_TIME
+				_model.show_attack()
 				_attack()
 		_touch_player(delta)
 		_move(_wish_direction(distance, delta), delta)
-		_update_sprite(delta)
+		_notice_mark.visible = brain.state == EnemyBrain.State.NOTICE
 	else:
 		_move(Vector3.ZERO, delta)
 
@@ -79,20 +68,15 @@ func take_damage(amount: int, _source: Node = null) -> bool:
 	if health <= 0:
 		return false
 	health = maxi(health - amount, 0)
-	_hurt_left = HURT_TIME
 	if brain.alert():
 		_notice_sound.play()
-	if _tween:
-		_tween.kill()
-	_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	_sprite.scale = Vector3(1.15, 0.9, 1.0)
-	_tween.tween_property(_sprite, "scale", Vector3.ONE, HURT_TIME)
+	_model.show_hurt()
 	if health > 0:
 		return false
 	for hitbox: Hitbox in _hitboxes:
 		hitbox.collision_layer = 0
-	_sprite.frame = FRAME_DOWN
 	_notice_mark.hide()
+	_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	_drop_item()
 	_tween.tween_interval(1.0)
 	_tween.tween_callback(queue_free)
@@ -171,17 +155,13 @@ func _move(direction: Vector3, delta: float) -> void:
 	move_and_slide()
 
 
-func _update_sprite(delta: float) -> void:
-	_hurt_left = maxf(_hurt_left - delta, 0.0)
-	_attack_pose_left = maxf(_attack_pose_left - delta, 0.0)
-	_notice_mark.visible = brain.state == EnemyBrain.State.NOTICE
-	_walk_time = _walk_time + delta if Vector2(velocity.x, velocity.z).length() > 0.5 else 0.0
-	# 予備動作は避けるための合図なので、被弾の絵より優先する。
-	if brain.state == EnemyBrain.State.WINDUP:
-		_sprite.frame = FRAME_WINDUP
-	elif _attack_pose_left > 0.0 and _sprite.hframes > FRAME_ATTACK:
-		_sprite.frame = FRAME_ATTACK
-	elif _hurt_left > 0.0:
-		_sprite.frame = FRAME_HURT
-	else:
-		_sprite.frame = int(_walk_time / WALK_FRAME_TIME) % 2
+## 体の向きと腕の構えで向ける相手の位置 (胴の中心)。相手がいなければ自分の位置。
+func target_position() -> Vector3:
+	if is_instance_valid(_player):
+		return _player.body_center()
+	return global_position
+
+
+## 頭の中心の高さ (足元から。当たり判定の頭と同じ)。
+func head_height() -> float:
+	return _hitboxes[0].position.y

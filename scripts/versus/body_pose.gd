@@ -58,6 +58,8 @@ var gun_reach: float = 0.0
 var recoil: float = 0.0
 var punch: float = 0.0
 var kick: float = 0.0
+## 手の位置を決め打ちにするとき [右手, 左手] (1人用の敵の構え)。空なら、銃か拳の構えから決める
+var custom_hands: Array[Vector3] = []
 
 ## 計算した姿勢 (出力)
 ## 腰の関節の高さ
@@ -99,8 +101,10 @@ func solve() -> void:
 		var lift: float = sin(kick * PI)
 		thigh[0] = lerpf(thigh[0], KICK_LIFT, lift)
 		knee[0] = lerpf(knee[0], 0.0, lift)
-	# 腕: 銃を両手で構えるか、拳を構える。
-	if holstered:
+	# 腕: 決め打ちの手か、銃を両手で構えるか、拳を構える。
+	if custom_hands.size() == 2:
+		hands = [custom_hands[0], custom_hands[1]]
+	elif holstered:
 		hands = [FIST_HANDS[0], FIST_HANDS[1]]
 		if punch > 0.0:
 			hands[0] = FIST_HANDS[0].lerp(PUNCH_HAND, sin(punch * PI))

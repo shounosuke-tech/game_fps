@@ -21,6 +21,7 @@ const RAMPS: Dictionary = {
 	"skin": ["4a2c22", "7a4a36", "b07a5a", "e0b090"],
 	"skin_dark": ["2a1810", "4a2c1e", "7a4a30", "a8704a"],
 	## 光る所 (バイザー、ネオン)。陰でも暗くならないよう、明るい2色だけで塗る
+	"glow_red": ["e8433f", "e8433f", "f08070", "f08070"],
 	"glow_cyan": ["3fd0d8", "3fd0d8", "b0f4f4", "b0f4f4"],
 	"glow_yellow": ["f2c14e", "f2c14e", "f8e08a", "f8e08a"],
 	"glow_teal": ["4fb8a8", "4fb8a8", "8fe0d0", "8fe0d0"],

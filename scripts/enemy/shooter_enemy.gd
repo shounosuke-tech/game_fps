@@ -58,6 +58,7 @@ func _fire() -> void:
 	bullet.launch(shot[0], bullet_velocity, config.bullet_damage)
 	_burst_left -= 1
 	_burst_wait = config.burst_interval
+	_model.show_attack()
 
 
 ## 撃った後は横に動き、近づかれていたら後ずさりする。

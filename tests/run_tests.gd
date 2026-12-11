@@ -53,6 +53,7 @@ func _run() -> void:
 	await _test_headshot()
 	await _test_enemy()
 	await _test_melee_enemy()
+	await _test_enemy_model()
 	await _test_pickups()
 	await _test_skills()
 	print("--- 対戦")
@@ -1196,7 +1197,7 @@ func _test_headshot() -> void:
 		var enemy: Enemy = _spawn_enemy(Vector3(0, 0, 6.0 - distance))
 		enemy.set_physics_process(false)
 		# [狙う高さ, 期待するダメージ]
-		for expected: Array in [[1.7, head_damage], [1.41, head_damage], [0.8, body_damage], [0.3, body_damage], [2.1, 0]]:
+		for expected: Array in [[1.7, head_damage], [1.55, head_damage], [0.8, body_damage], [0.3, body_damage], [2.1, 0]]:
 			weapon.state.ammo = weapon.settings.magazine_size
 			enemy.health = enemy.settings.max_health
 			_player.pitch = atan2(float(expected[0]) - 1.6, distance)
@@ -1212,7 +1213,7 @@ func _test_headshot() -> void:
 	var target: Enemy = _spawn_enemy(Vector3(0, 0, 2))
 	target.set_physics_process(false)
 	weapon.state.ammo = weapon.settings.magazine_size
-	_player.pitch = atan2(1.41 - 1.6, 4.0)
+	_player.pitch = atan2(1.55 - 1.6, 4.0)
 	await _seconds(0.6)
 	var shots: int = 0
 	while target.health > 0 and shots < 8:
@@ -2421,3 +2422,25 @@ func _test_wheel_forward() -> void:
 	UserSettings.reset_to_defaults()
 	_check("初期設定に戻すと、前進 (2つ目) は割り当てなしに戻る", UserSettings.event_of(&"move_forward_alt") == null, UserSettings.event_of(&"move_forward_alt"))
 	await _seconds(0.1)
+
+
+## 1人用の敵の立体の体: 頭の絵は当たり判定の頭と重なり、予備動作は大きな構えで見せる。
+func _test_enemy_model() -> void:
+	await _place(Vector3(0, 0.05, 6))
+	var guard: Enemy = _spawn_enemy(Vector3(-1, 0, 2))
+	var thug: Enemy = _spawn_enemy(Vector3(1, 0, 2), "res://scenes/melee_enemy.tscn")
+	for enemy: Enemy in [guard, thug]:
+		enemy.set_physics_process(false)
+	await _seconds(0.3)
+	for enemy: Enemy in [guard, thug]:
+		var model: EnemyModel = enemy.get_node("Model") as EnemyModel
+		var head: Hitbox = enemy.get_node("Head") as Hitbox
+		_check("%s: 頭の絵は当たり判定の頭と重なる" % enemy.name, model.head_center().distance_to(head.global_position) < 0.08, [model.head_center(), head.global_position])
+		enemy.brain._enter(EnemyBrain.State.WINDUP, enemy.settings.windup_time * 0.4)
+	await _seconds(0.2)
+	var guard_pose: BodyPose = (guard.get_node("Model") as EnemyModel).pose
+	var thug_pose: BodyPose = (thug.get_node("Model") as EnemyModel).pose
+	_check("撃つ敵は予備動作で、銃の付いた腕を前へ構える", guard_pose.hands[0].z < -0.4, guard_pose.hands[0])
+	_check("殴る敵は予備動作で、機械の腕を頭の上へ振り上げる", thug_pose.hands[0].y > 0.3, thug_pose.hands[0])
+	await _clear_enemy(guard)
+	await _clear_enemy(thug)

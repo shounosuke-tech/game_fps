@@ -15,8 +15,6 @@ const TEAL: Color = Color("4fb8a8")
 func _initialize() -> void:
 	_flash()
 	_target()
-	_enemy()
-	_melee()
 	_bullet_and_notice()
 	_pickups()
 	_skills()
@@ -124,107 +122,6 @@ func _disc(image: Image, cx: float, cy: float, rx: float, ry: float, fill: Color
 			var inner: float = Vector2((x - cx) / (rx - 1.2), (y - cy) / (ry - 1.2)).length()
 			if outer <= 1.0:
 				image.set_pixel(x, y, fill if inner <= 1.0 else DARK)
-
-
-## 古びた熊の着ぐるみ。左から、歩き2枚、予備動作、被弾、倒れた姿。
-func _enemy() -> void:
-	var sheet: Image = Image.create_empty(48 * 5, 64, false, Image.FORMAT_RGBA8)
-	for frame: int in 5:
-		var e: Image = Image.create_empty(48, 64, false, Image.FORMAT_RGBA8)
-		var fur: Color = YELLOW if frame == 3 else CREAM
-		if frame == 4:
-			_disc(e, 24, 57, 20, 6, fur)
-			_disc(e, 13, 52, 10, 8, fur)
-			for i: int in 4:
-				e.set_pixel(10 + i, 50 + i, DARK)
-				e.set_pixel(13 - i, 50 + i, DARK)
-			sheet.blit_rect(e, Rect2i(0, 0, 48, 64), Vector2i(frame * 48, 0))
-			continue
-		var lift: int = [0, 3, 0, 0][frame]
-		_disc(e, 18, 57 - lift, 6, 6, fur)
-		_disc(e, 30, 54 + lift, 6, 6, fur)
-		_disc(e, 10, 18 if frame == 2 else 38, 5, 9, fur)
-		_disc(e, 38, 18 if frame == 2 else 38, 5, 9, fur)
-		_disc(e, 24, 42, 13, 14, fur)
-		_disc(e, 24, 44, 7, 8, MID)
-		_disc(e, 13, 7, 6, 6, fur)
-		_disc(e, 35, 7, 6, 6, fur)
-		_disc(e, 24, 17, 15, 13, fur)
-		# 片方の目はボタン、もう片方は取れた跡。
-		var eye: Color = RED if frame == 2 else DARK
-		e.fill_rect(Rect2i(16, 13, 4, 5), eye)
-		for i: int in 4:
-			e.set_pixel(28 + i, 13 + i, eye)
-			e.set_pixel(31 - i, 13 + i, eye)
-		_disc(e, 24, 20, 3, 2.5, SHADE)
-		if frame == 2:
-			_disc(e, 24, 26, 5, 3.5, RED)
-		else:
-			e.fill_rect(Rect2i(19, 25, 11, 1), DARK)
-			for x: int in [20, 23, 26, 29]:
-				e.fill_rect(Rect2i(x, 24, 1, 3), DARK)
-		e.fill_rect(Rect2i(19, 31, 4, 4), RED)
-		e.fill_rect(Rect2i(26, 31, 4, 4), RED)
-		e.fill_rect(Rect2i(23, 32, 3, 2), DARK)
-		sheet.blit_rect(e, Rect2i(0, 0, 48, 64), Vector2i(frame * 48, 0))
-	sheet.save_png("res://assets/sprites/placeholder_enemy.png")
-
-
-
-## 耳の長いウサギの着ぐるみ。左から、歩き2枚、予備動作 (腕を振り上げる)、被弾、倒れた姿、殴った瞬間。
-func _melee() -> void:
-	var sheet: Image = Image.create_empty(48 * 6, 64, false, Image.FORMAT_RGBA8)
-	for frame: int in 6:
-		var e: Image = Image.create_empty(48, 64, false, Image.FORMAT_RGBA8)
-		var fur: Color = YELLOW if frame == 3 else CREAM
-		if frame == 4:
-			_disc(e, 26, 57, 19, 6, fur)
-			_disc(e, 4, 55, 4, 3, fur)
-			_disc(e, 12, 53, 9, 8, fur)
-			for i: int in 4:
-				e.set_pixel(9 + i, 50 + i, DARK)
-				e.set_pixel(12 - i, 50 + i, DARK)
-			sheet.blit_rect(e, Rect2i(0, 0, 48, 64), Vector2i(frame * 48, 0))
-			continue
-		var angry: bool = frame == 2 or frame == 5
-		var lift: int = [0, 3, 0, 0, 0, 0][frame]
-		_disc(e, 18, 58 - lift, 6, 4.5, fur)
-		_disc(e, 30, 55 + lift, 6, 4.5, fur)
-		_disc(e, 24, 43, 11, 13, fur)
-		_disc(e, 24, 45, 6, 8, MID)
-		# 腕: 普段は垂らし、予備動作で頭の上へ上げ、殴った瞬間は前へ振り下ろす。
-		if frame == 2:
-			_disc(e, 10, 15, 4, 11, fur)
-			_disc(e, 38, 15, 4, 11, fur)
-		elif frame == 5:
-			_disc(e, 9, 49, 7, 6, fur)
-			_disc(e, 39, 49, 7, 6, fur)
-		else:
-			_disc(e, 12, 42, 4, 11, fur)
-			_disc(e, 36, 42, 4, 11, fur)
-		# 片耳は折れている。
-		_disc(e, 18, 8, 4, 8, fur)
-		e.fill_rect(Rect2i(17, 3, 2, 9), MID)
-		_disc(e, 34, 9, 8, 3.5, fur)
-		_disc(e, 24, 20, 12, 10, fur)
-		var eye: Color = RED if angry else DARK
-		for x: int in [16, 28]:
-			for i: int in 4:
-				e.set_pixel(x + i, 15 + i, eye)
-				e.set_pixel(x + 3 - i, 15 + i, eye)
-		if angry:
-			_disc(e, 24, 25, 4, 3, RED)
-		else:
-			for i: int in 8:
-				e.set_pixel(20 + i, 25 + i % 2, DARK)
-		# 首の赤い蝶ネクタイ。
-		for i: int in 4:
-			e.fill_rect(Rect2i(19 + i, 30 + i / 2, 1, 4 - i), RED)
-			e.fill_rect(Rect2i(28 - i, 30 + i / 2, 1, 4 - i), RED)
-		e.fill_rect(Rect2i(23, 31, 2, 2), DARK)
-		sheet.blit_rect(e, Rect2i(0, 0, 48, 64), Vector2i(frame * 48, 0))
-	sheet.save_png("res://assets/sprites/placeholder_melee.png")
-
 
 
 ## 回復のラムネ瓶 (青緑) と、射的のコルク弾の箱 (黄)。

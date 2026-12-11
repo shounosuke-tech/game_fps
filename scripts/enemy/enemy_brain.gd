@@ -16,6 +16,11 @@ func _init(settings: EnemySettings) -> void:
 	_settings = settings
 
 
+## 今の状態が終わるまでの残り時間 (秒)。予備動作の進み具合を絵に出すため。
+func time_left() -> float:
+	return maxf(_time_left, 0.0)
+
+
 ## 撃たれたときなど、見えていなくても気付かせる。気付いた瞬間なら true を返す。
 func alert() -> bool:
 	_unseen_time = 0.0
