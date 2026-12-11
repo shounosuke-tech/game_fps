@@ -39,6 +39,11 @@ var _taken: Array[NodePath] = []
 
 func _ready() -> void:
 	UserSettings.ensure_loaded()
+	# 音楽: 敵が気付いている間は戦闘の曲。
+	var music: MusicPlayer = MusicPlayer.new()
+	music.name = "Music"
+	music.watch_enemies = true
+	add_child(music)
 	_pause_menu.resume_requested.connect(_set_paused.bind(false))
 	_pause_menu.quit_requested.connect(_quit_to_title)
 	_player.died.connect(_on_player_died)

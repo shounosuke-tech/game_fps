@@ -93,12 +93,16 @@ var _clock_ready: bool = false
 @onready var _world: Node3D = $World
 @onready var _players_node: Node3D = $World/Players
 @onready var _pause_menu: PauseMenu = $PauseMenu
+## 音楽。試合中は戦闘の曲、待合室と結果は探索の曲
+var music: MusicPlayer
 @onready var _hud: VersusHud = $Hud
 
 
 func _ready() -> void:
 	UserSettings.ensure_loaded()
 	random.randomize()
+	music = MusicPlayer.new()
+	add_child(music)
 	rules = VersusRules.new(settings)
 	_pause_menu.resume_requested.connect(_set_paused.bind(false))
 	_pause_menu.quit_requested.connect(Title.go_to.bind(get_tree()))
@@ -164,6 +168,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
+	music.fighting = phase == Phase.PLAYING
 	if phase == Phase.PLAYING:
 		_update_hud()
 

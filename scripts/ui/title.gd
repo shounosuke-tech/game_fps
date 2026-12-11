@@ -8,6 +8,7 @@ const VERSUS_SCENE_PATH: String = "res://scenes/versus/versus_main.tscn"
 const VERSUS_SETTINGS_PATH: String = "res://config/versus_settings.tres"
 const YELLOW: Color = Color("f2c14e")
 const BUTTON_WIDTH: int = 140
+const LOGO: Texture2D = preload("res://assets/sprites/logo.png")
 
 var single_button: Button
 var versus_button: Button
@@ -43,11 +44,13 @@ func _ready() -> void:
 	add_child(background)
 	var page: VBoxContainer = _page()
 	_main_page = page
-	var name_label: Label = Label.new()
-	name_label.text = "TITLE_NAME"
-	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_label.add_theme_color_override("font_color", YELLOW)
-	page.add_child(name_label)
+	# 題名のロゴ (ドット絵)。読み上げなどのため、題名の文字は説明として持たせる。
+	var logo: TextureRect = TextureRect.new()
+	logo.texture = LOGO
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	logo.tooltip_text = "TITLE_NAME"
+	page.add_child(logo)
 	single_button = _button(page, "TITLE_SINGLE")
 	single_button.pressed.connect(_start.bind(SINGLE_SCENE_PATH))
 	versus_button = _button(page, "TITLE_VERSUS")
@@ -56,6 +59,9 @@ func _ready() -> void:
 	quit_button.pressed.connect(get_tree().quit)
 	single_button.grab_focus.call_deferred()
 	_build_versus_page()
+	var music: MusicPlayer = MusicPlayer.new()
+	music.name = "Music"
+	add_child(music)
 
 
 func _button(page: VBoxContainer, key: String) -> Button:

@@ -6,11 +6,13 @@
 | `assets/textures/placeholder_floor.png` | 仮の床 | 同上 | 自社 | あり | 試験用の部屋 |
 | `assets/textures/city_*.png` | 1人用のステージ (サイバーパンクの裏街) の壁、床、貨物コンテナ、サーバーの棚、大きな画面 | 自作（AIが書いた `tools/generate_city_textures.gd` で描画） | 自社 | あり | ステージ1、対戦の試験用マップ |
 | `assets/sprites/placeholder_*.png` | 発射炎、的、敵の弾、気付きの印、回復の注射器、弾の箱、スキルの印2種 | 自作（AIが書いた `tools/generate_placeholders.gd` で描画） | 自社 | あり | 発射炎、試験用の的、拾う物、スキルの台 |
-| `assets/sounds/placeholder_*.wav` | 仮の効果音20種 (敵の音は電子音と機械音) | 自作（AIが書いた `tools/generate_placeholders.gd` で合成） | 自社 | あり | 武器、敵、プレイヤー、死亡とクリアの画面、出口 |
+| `assets/sounds/placeholder_*.wav` | 仮の効果音20種 (敵と自分の側の音は電子音と機械音) | 自作（AIが書いた `tools/generate_placeholders.gd` で合成） | 自社 | あり | 武器、敵、プレイヤー、死亡とクリアの画面、出口 |
 | `assets/sprites/guns/*_view.png`、`*_ads.png`、`*_world.png` | 対戦の銃5種 (拳銃、短機関銃、小銃、散弾銃、狙撃銃) の手元の絵 (腰だめ、撃つ、ポンプ・遊底、弾倉を抜く、入れるの5枚)、のぞき込んだ絵、床に置かれた絵。実在の銃を参考にした架空の銃で、刻印や商標はない | 自作（AIが書いた `tools/generate_guns.gd` と `tools/gun_model.gd` で、箱と円柱の立体を光線で描いて点の絵にした） | 自社 | あり | 対戦と1人用の銃 |
 | `assets/sprites/guns/fists_view.png` | 素手の手元の絵 (構え、殴る、蹴る。指を曲げて握った拳と、蹴り出した靴) | 同上 | 自社 | あり | 対戦の素手 |
 | `assets/sprites/guns/casing_*.png` | 飛び出す薬莢 2種 (真鍮、散弾) の回る絵 | 同上 | 自社 | あり | 対戦の銃 |
 | `assets/sounds/guns/*.wav` | 銃の効果音16種 (発射音5種、ポンプ、ボルト、弾倉を抜く・入れる (2種ずつ)、遊底やレバーを引く (2種)、1発込める、殴る、蹴る) | 自作（AIが書いた `tools/generate_guns.gd` で合成） | 自社 | あり | 対戦の銃と素手 |
+| `assets/music/music_explore.wav`、`music_combat.wav` | 仮の音楽2曲 (探索、戦闘)。チップチューン風に矩形波、三角波、ノイズで合成。和音の進行と旋律はスクリプトの中で決めた | 自作（AIが書いた `tools/generate_music.gd` で合成） | 自社 | あり | タイトル、1人用、対戦 |
+| `assets/sprites/logo.png` | 題名のロゴ (LOW-RES RIOT)。文字の形はスクリプトの中で決めた点で描き、外部のフォントは使っていない | 自作（AIが書いた `tools/generate_logo.gd` で描画） | 自社 | あり | タイトル画面 |
 | （ファイルなし。`scripts/versus/versus_model.gd` がゲームの中で組み立てる） | 対戦の相手の3Dの体 (サイバーパンクのキャラクター6人: ランナー、ブルーザー、グリッチ、バイパー、メディック、アンドロイド。名前、見た目、説明文は独自にAIが考えた物) と、その動き。陰影と輪郭線のシェーダー (`shaders/toon.gdshader`、`shaders/outline.gdshader`) | 自作（AIが書いたスクリプト） | 自社 | あり | 対戦の相手 |
 | （ファイルなし。`scripts/enemy/enemy_model.gd` と `scripts/render/toon_figure.gd` がゲームの中で組み立てる） | 1人用の敵の3Dの体 (警備ドローン兵、改造チンピラ。見た目と名前は独自にAIが考えた物) と、その動き | 自作（AIが書いたスクリプト） | 自社 | あり | 1人用の敵 |
 | （ファイルなし） | 画面の文字 | Windows に入っている MS ゴシックを仮に使用。ゲームには同梱しない | 販売前に、商用利用できるドットフォントへ差し替える | なし | 死亡とクリアの画面、出口 |

@@ -58,6 +58,7 @@ func _run() -> void:
 	await _test_skills()
 	print("--- 対戦")
 	_test_versus_rules()
+	_test_music_mood()
 	_test_health_regen()
 	_test_bot_brain()
 	_test_net_parts()
@@ -86,6 +87,10 @@ func _run() -> void:
 	await _test_net_session()
 	await _test_net_match()
 	await _test_net_steam_missing()
+	# 音楽を止めてから終わる (再生中に終了すると、使用中の物が残る)。
+	for node: Node in root.find_children("*", "Node", true, false):
+		if node is MusicPlayer:
+			(node as MusicPlayer).stop()
 	await _seconds(0.3)
 	for i: int in 5:
 		await process_frame
@@ -1516,6 +1521,7 @@ func _test_stage_01() -> void:
 		if player.health < 100:
 			break
 	_check("部屋4の敵が攻撃してくる", player.health < 100, player.health)
+	_check("敵が気付くと、戦闘の曲に変わる", (current_scene.get_node("Music") as MusicPlayer).mood.combat, "")
 	await _defeat(plaza)
 	await _walk_to(27.5, -48.2)
 	await _walk_to(34, -54.5)
@@ -1984,6 +1990,8 @@ func _test_versus_match() -> void:
 			if a != b:
 				spread = minf(spread, a.global_position.distance_to(b.global_position))
 	_check("最初は全員が別々の場所にいる", spread > 2.0, spread)
+	await _seconds(0.1)
+	_check("対戦の試合中は戦闘の曲", main.music.mood.combat, "")
 
 	# 床の銃: 触れると拾って持ち替え、しばらくするとまた現れる。2丁持っていれば、調べるで入れ替える。
 	var me_first: Player = main.local_player
@@ -2444,3 +2452,17 @@ func _test_enemy_model() -> void:
 	_check("殴る敵は予備動作で、機械の腕を頭の上へ振り上げる", thug_pose.hands[0].y > 0.3, thug_pose.hands[0])
 	await _clear_enemy(guard)
 	await _clear_enemy(thug)
+
+
+## 音楽: 戦っている間は戦闘の曲。戦いが終わっても少し待ってから探索の曲に戻る。
+func _test_music_mood() -> void:
+	var settings: MusicSettings = load("res://config/music_settings.tres") as MusicSettings
+	var mood: MusicMood = MusicMood.new(settings.combat_hold_time)
+	_check("音楽: 最初は探索の曲", not mood.combat, mood.combat)
+	_check("音楽: 戦い始めると戦闘の曲に変わる", mood.advance(0.1, true) and mood.combat, mood.combat)
+	mood.advance(settings.combat_hold_time * 0.5, false)
+	_check("音楽: 戦いが終わってすぐは戦闘の曲のまま", mood.combat, mood.combat)
+	_check("音楽: しばらくたつと探索の曲に戻る", mood.advance(settings.combat_hold_time, false) and not mood.combat, mood.combat)
+	var explore: AudioStreamWAV = settings.explore as AudioStreamWAV
+	var combat: AudioStreamWAV = settings.combat as AudioStreamWAV
+	_check("音楽: 2曲とも繰り返す", explore.loop_mode == AudioStreamWAV.LOOP_FORWARD and combat.loop_mode == AudioStreamWAV.LOOP_FORWARD, [explore.loop_mode, combat.loop_mode])
