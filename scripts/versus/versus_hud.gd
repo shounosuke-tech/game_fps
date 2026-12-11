@@ -32,6 +32,8 @@ var lobby_panel: Control
 var lobby_label: Label
 var start_button: Button
 var invite_button: Button
+## 待合室で使うキャラクターを選ぶ欄
+var character_picker: CharacterPicker
 var _result_rows: GridContainer
 var _again_button: Button
 var _notice_left: float = 0.0
@@ -119,9 +121,11 @@ func hide_result() -> void:
 	notice_label.show()
 
 
-## 待合室や、つながらないときの知らせを出す。can_start なら「始める」、can_invite なら「招待する」を出す。
-func show_lobby(text: String, can_start: bool, can_invite: bool = false) -> void:
+## 待合室や、つながらないときの知らせを出す。can_start なら「始める」、can_invite なら「招待する」、
+## can_pick ならキャラクターの選択欄を出す。
+func show_lobby(text: String, can_start: bool, can_invite: bool = false, can_pick: bool = false) -> void:
 	lobby_label.text = text
+	character_picker.visible = can_pick
 	start_button.visible = can_start
 	invite_button.visible = can_invite
 	lobby_panel.show()
@@ -202,6 +206,9 @@ func _build_lobby(root: Control) -> Control:
 	lobby_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lobby_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	page.add_child(lobby_label)
+	character_picker = CharacterPicker.new()
+	character_picker.hide()
+	page.add_child(character_picker)
 	var buttons: HBoxContainer = HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 6)

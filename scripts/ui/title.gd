@@ -5,6 +5,7 @@ extends Control
 const SCENE_PATH: String = "res://scenes/title.tscn"
 const SINGLE_SCENE_PATH: String = "res://scenes/main.tscn"
 const VERSUS_SCENE_PATH: String = "res://scenes/versus/versus_main.tscn"
+const VERSUS_SETTINGS_PATH: String = "res://config/versus_settings.tres"
 const YELLOW: Color = Color("f2c14e")
 const BUTTON_WIDTH: int = 140
 
@@ -16,6 +17,8 @@ var steam_button: Button
 var host_button: Button
 var join_button: Button
 var address_edit: LineEdit
+## 対戦で使うキャラクターを選ぶ欄
+var character_picker: CharacterPicker
 var _main_page: VBoxContainer
 var _versus_page: VBoxContainer
 
@@ -86,6 +89,9 @@ func _build_versus_page() -> void:
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading.add_theme_color_override("font_color", YELLOW)
 	page.add_child(heading)
+	character_picker = CharacterPicker.new()
+	character_picker.setup((load(VERSUS_SETTINGS_PATH) as VersusSettings).characters)
+	page.add_child(character_picker)
 	bots_button = _button(page, "TITLE_WITH_BOTS")
 	bots_button.pressed.connect(_start_versus.bind(VersusMain.Mode.OFFLINE))
 	steam_button = _button(page, "TITLE_HOST_STEAM")

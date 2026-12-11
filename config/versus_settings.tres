@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="VersusSettings" load_steps=7 format=3]
+[gd_resource type="Resource" script_class="VersusSettings" format=3]
 
 [ext_resource type="Script" path="res://scripts/versus/versus_settings.gd" id="1"]
 [ext_resource type="Resource" path="res://config/weapons/handgun.tres" id="handgun"]
@@ -6,6 +6,12 @@
 [ext_resource type="Resource" path="res://config/weapons/rifle.tres" id="rifle"]
 [ext_resource type="Resource" path="res://config/weapons/shotgun.tres" id="shotgun"]
 [ext_resource type="Resource" path="res://config/weapons/sniper.tres" id="sniper"]
+[ext_resource type="Resource" path="res://config/characters/runner.tres" id="c_runner"]
+[ext_resource type="Resource" path="res://config/characters/bruiser.tres" id="c_bruiser"]
+[ext_resource type="Resource" path="res://config/characters/glitch.tres" id="c_glitch"]
+[ext_resource type="Resource" path="res://config/characters/viper.tres" id="c_viper"]
+[ext_resource type="Resource" path="res://config/characters/medic.tres" id="c_medic"]
+[ext_resource type="Resource" path="res://config/characters/android.tres" id="c_android"]
 
 [resource]
 script = ExtResource("1")
@@ -15,6 +21,7 @@ respawn_delay = 3.0
 bot_count = 7
 spawn_reserve = 28
 player_health = 200
+characters = Array[Resource]([ExtResource("c_runner"), ExtResource("c_bruiser"), ExtResource("c_glitch"), ExtResource("c_viper"), ExtResource("c_medic"), ExtResource("c_android")])
 weapons = Array[Resource]([ExtResource("handgun"), ExtResource("smg"), ExtResource("rifle"), ExtResource("shotgun"), ExtResource("sniper")])
 gun_respawn_time = 20.0
 dropped_gun_time = 30.0

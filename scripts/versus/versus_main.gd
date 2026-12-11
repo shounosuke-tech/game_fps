@@ -55,6 +55,8 @@ var phase: Phase = Phase.PLAYING
 var players: Array[Player] = []
 ## 枠ごとの持ち主。BOT_OWNER ならボット、それ以外は通信の番号 (部屋を立てた人は 1)。
 var owners: Array[int] = []
+## 枠ごとのキャラクター (settings.characters の番号)
+var characters: Array[int] = []
 var local_player: Player
 var my_slot: int = -1
 var random: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -75,6 +77,8 @@ var _guns: Dictionary[int, GunPickup] = {}
 var _next_gun_id: int = 0
 var _paused: bool = false
 # 部屋だけが使う
+## 参加者が待合室で選んだキャラクター (通信の番号 → キャラクターの番号)
+var _chosen: Dictionary[int, int] = {}
 var _queues: Dictionary[int, InputQueue] = {}
 var _view_times: Dictionary[int, float] = {}
 var _snapshot_wait: float = 0.0
@@ -102,13 +106,15 @@ func _ready() -> void:
 	_hud.title_requested.connect(Title.go_to.bind(get_tree()))
 	_hud.start_requested.connect(_start_match)
 	_hud.invite_requested.connect(func() -> void: SteamLink.invite(lobby_id))
+	_hud.character_picker.setup(settings.characters)
+	_hud.character_picker.changed.connect(func(_index: int) -> void: send_character())
 	_collect_map_guns()
 	match mode:
 		Mode.OFFLINE:
 			var list: Array[int] = [_my_id()]
 			for i: int in settings.bot_count:
 				list.append(BOT_OWNER)
-			_begin_match(list)
+			_begin_match(list, _pick_characters(list))
 			for player: Player in players:
 				player.respawn(_spawn_transform(player), settings.spawn_reserve)
 				_protect(player)
@@ -221,23 +227,25 @@ func _open_session() -> void:
 # --- 試合の始まりと終わり ---------------------------------------------------
 
 
-## 枠の持ち主の一覧から、参加者を出す。位置は呼んだ側が決める。
-func _begin_match(list: Array[int]) -> void:
+## 枠の持ち主の一覧と、枠ごとのキャラクターから、参加者を出す。位置は呼んだ側が決める。
+func _begin_match(list: Array[int], chosen: Array[int]) -> void:
 	_clear_match()
 	rules = VersusRules.new(settings)
 	for slot: int in list.size():
-		_add_player(slot, list[slot])
+		_add_player(slot, list[slot], chosen[slot] if slot < chosen.size() else 0)
 	phase = Phase.PLAYING
 	_hud.hide_lobby()
 	_hud.hide_result()
 	_set_paused(false)
 
 
-func _add_player(slot: int, owner: int) -> Player:
+func _add_player(slot: int, owner: int, character_index: int = 0) -> Player:
 	var player: Player = PLAYER_SCENE.instantiate() as Player
 	var mine: bool = owner == _my_id()
 	player.local = mine
-	player.max_health = settings.player_health
+	var character: CharacterSettings = character_of(character_index)
+	player.character = character
+	player.max_health = character.max_health if character else settings.player_health
 	player.name = "Player%d" % slot
 	# 通信で遊ぶときは、自分の入力をこの画面が読んで、送ったものと同じ入力で動かす。
 	player.device_input = mode == Mode.OFFLINE
@@ -247,9 +255,10 @@ func _add_player(slot: int, owner: int) -> Player:
 		_add_bot(player)
 	players.append(player)
 	owners.append(owner)
+	characters.append(character_index)
 	_lives.append(0)
 	_histories.append(PoseHistory.new())
-	var regen: HealthRegen = HealthRegen.new(settings)
+	var regen: HealthRegen = HealthRegen.new(settings, character)
 	_regens.append(regen)
 	rules.add_player()
 	_players_node.add_child(player)
@@ -293,6 +302,7 @@ func _clear_match() -> void:
 			drop.queue_free()
 	players.clear()
 	owners.clear()
+	characters.clear()
 	_lives.clear()
 	_histories.clear()
 	_regens.clear()
@@ -321,13 +331,14 @@ func _start_match() -> void:
 		list.append(peer)
 	while list.size() < settings.bot_count + 1:
 		list.append(BOT_OWNER)
-	_begin_match(list)
+	var chosen: Array[int] = _pick_characters(list)
+	_begin_match(list, chosen)
 	var spawns: Array = []
 	for player: Player in players:
 		player.respawn(_spawn_transform(player), settings.spawn_reserve)
 		_protect(player)
 		spawns.append([player.global_position, player.yaw])
-	session.send(0, "start", [list, spawns])
+	session.send(0, "start", [list, spawns, chosen])
 
 
 func _advance_match(delta: float) -> void:
@@ -708,7 +719,7 @@ func _close_with(reason: String) -> void:
 func _show_lobby() -> void:
 	var count: int = session.peers().size() + (0 if server_only else 1)
 	if mode == Mode.HOST and transport == Transport.STEAM:
-		_hud.show_lobby(tr("NET_LOBBY_STEAM").format({"count": count}), true, true)
+		_hud.show_lobby(tr("NET_LOBBY_STEAM").format({"count": count}), true, true, true)
 	elif mode == Mode.HOST:
 		var addresses: PackedStringArray = []
 		for ip: String in IP.get_local_addresses():
@@ -719,9 +730,9 @@ func _show_lobby() -> void:
 			"port": _port(),
 			"count": count,
 		})
-		_hud.show_lobby(text, true)
+		_hud.show_lobby(text, true, false, true)
 	else:
-		_hud.show_lobby(tr("NET_LOBBY_WAIT").format({"count": "-"}), false)
+		_hud.show_lobby(tr("NET_LOBBY_WAIT").format({"count": "-"}), false, false, true)
 
 
 func _set_paused(paused: bool) -> void:
@@ -835,6 +846,7 @@ func _on_peer_joined(_id: int) -> void:
 
 ## 参加者が抜けた。試合中なら、その枠はボットが引き継ぐ。
 func _on_peer_left(id: int) -> void:
+	_chosen.erase(id)
 	var slot: int = owners.find(id)
 	if slot >= 0:
 		owners[slot] = BOT_OWNER
@@ -855,6 +867,7 @@ func _on_peer_left(id: int) -> void:
 func _on_joined() -> void:
 	phase = Phase.LOBBY
 	_show_lobby()
+	send_character()
 
 
 func _client_tick(delta: float) -> void:
@@ -900,6 +913,10 @@ func _update_clock(server_time: float) -> void:
 
 func _on_message(from: int, kind: String, data: Variant) -> void:
 	if mode == Mode.HOST:
+		if kind == "character":
+			if typeof(data) == TYPE_INT or typeof(data) == TYPE_FLOAT:
+				_chosen[from] = clampi(int(data), 0, maxi(settings.characters.size() - 1, 0))
+			return
 		if kind == "input" and phase == Phase.PLAYING and typeof(data) == TYPE_ARRAY:
 			var slot: int = owners.find(from)
 			if _queues.has(slot):
@@ -912,7 +929,7 @@ func _on_message(from: int, kind: String, data: Variant) -> void:
 	match kind:
 		"lobby_count":
 			if phase == Phase.LOBBY:
-				_hud.show_lobby(tr("NET_LOBBY_WAIT").format({"count": int(data)}), false)
+				_hud.show_lobby(tr("NET_LOBBY_WAIT").format({"count": int(data)}), false, false, true)
 		"start":
 			if phase == Phase.LOBBY:
 				_client_start(data)
@@ -970,7 +987,10 @@ func _on_message(from: int, kind: String, data: Variant) -> void:
 func _client_start(data: Array) -> void:
 	var list: Array[int] = []
 	list.assign(data[0])
-	_begin_match(list)
+	var chosen: Array[int] = []
+	for index: Variant in data[2]:
+		chosen.append(clampi(int(index), 0, maxi(settings.characters.size() - 1, 0)))
+	_begin_match(list, chosen)
 	_clock_ready = false
 	for slot: int in players.size():
 		var spawn: Array = data[1][slot]
@@ -1021,3 +1041,37 @@ func _client_kill(data: Array) -> void:
 	_respawn_left[victim] = settings.respawn_delay
 	if killer == my_slot and victim != local_player:
 		_hud.show_notice(tr("VERSUS_YOU_DOWNED").format({"name": display_name(victim)}))
+
+
+# --- キャラクター -----------------------------------------------------------
+
+
+## 番号のキャラクター。一覧が空なら null (標準の体)。
+func character_of(index: int) -> CharacterSettings:
+	if settings.characters.is_empty():
+		return null
+	return settings.characters[clampi(index, 0, settings.characters.size() - 1)]
+
+
+## 自分が選んだキャラクターの番号 (設定に保存した物)。
+func my_character() -> int:
+	return clampi(UserSettings.versus_character, 0, maxi(settings.characters.size() - 1, 0))
+
+
+## 枠の持ち主の一覧から、枠ごとのキャラクターを決める。人は選んだ物、ボットはランダム。
+func _pick_characters(list: Array[int]) -> Array[int]:
+	var chosen: Array[int] = []
+	for owner: int in list:
+		if owner == BOT_OWNER:
+			chosen.append(random.randi_range(0, maxi(settings.characters.size() - 1, 0)))
+		elif owner == _my_id():
+			chosen.append(my_character())
+		else:
+			chosen.append(_chosen.get(owner, 0))
+	return chosen
+
+
+## 参加者: 選んだキャラクターを部屋へ知らせる (待合室に入ったときと、選び直したとき)。
+func send_character() -> void:
+	if mode == Mode.CLIENT and session and phase == Phase.LOBBY:
+		session.send(NetSession.SERVER_ID, "character", my_character())

@@ -15,6 +15,10 @@ extends Resource
 ## 生き返ったときの予備の弾の数
 @export_range(0, 999) var spawn_reserve: int = 16
 
+@export_group("キャラクター")
+## 選べるキャラクター。並びの番号で、部屋と参加者がどのキャラクターかを伝え合う。ボットはこの中からランダムに選ぶ
+@export var characters: Array[CharacterSettings] = []
+
 @export_group("銃")
 ## 対戦で使う銃。並びの番号で、部屋と参加者がどの銃かを伝え合う。最初の銃を、全員が最初から持つ
 @export var weapons: Array[WeaponSettings] = []

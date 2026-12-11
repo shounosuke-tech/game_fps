@@ -31,6 +31,8 @@ static var path: String = DEFAULT_PATH
 static var mouse_scale: float = 1.0
 ## 銃を左手で持つなら true (手元の絵を左右反転する)。初期は右手
 static var left_handed: bool = false
+## 対戦で使うキャラクター (config/versus_settings.tres の characters の番号)。キー設定の「初期設定に戻す」では変えない
+static var versus_character: int = 0
 
 static var _defaults: Dictionary[StringName, InputEvent] = {}
 static var _loaded: bool = false
@@ -52,6 +54,7 @@ static func load_settings() -> void:
 		return
 	mouse_scale = _clamp_scale(float(file.get_value("mouse", "scale", 1.0)))
 	left_handed = bool(file.get_value("view", "left_handed", false))
+	versus_character = maxi(int(file.get_value("versus", "character", 0)), 0)
 	for action: StringName in ACTIONS:
 		var text: String = str(file.get_value("keys", action, ""))
 		if text == "none":
@@ -66,6 +69,7 @@ static func save_settings() -> void:
 	var file: ConfigFile = ConfigFile.new()
 	file.set_value("mouse", "scale", mouse_scale)
 	file.set_value("view", "left_handed", left_handed)
+	file.set_value("versus", "character", versus_character)
 	for action: StringName in ACTIONS:
 		file.set_value("keys", action, _encode(event_of(action)))
 	file.save(path)
@@ -97,6 +101,11 @@ static func reset_to_defaults() -> void:
 
 static func set_left_handed(value: bool) -> void:
 	left_handed = value
+	save_settings()
+
+
+static func set_versus_character(index: int) -> void:
+	versus_character = maxi(index, 0)
 	save_settings()
 
 

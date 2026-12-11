@@ -10,7 +10,7 @@
 | `assets/sprites/guns/fists_view.png` | 素手の手元の絵 (構え、殴る、蹴る。指を曲げて握った拳と、蹴り出した靴) | 同上 | 自社 | あり | 対戦の素手 |
 | `assets/sprites/guns/casing_*.png` | 飛び出す薬莢 2種 (真鍮、散弾) の回る絵 | 同上 | 自社 | あり | 対戦の銃 |
 | `assets/sounds/guns/*.wav` | 銃の効果音16種 (発射音5種、ポンプ、ボルト、弾倉を抜く・入れる (2種ずつ)、遊底やレバーを引く (2種)、1発込める、殴る、蹴る) | 自作（AIが書いた `tools/generate_guns.gd` で合成） | 自社 | あり | 対戦の銃と素手 |
-| （ファイルなし。`scripts/versus/versus_model.gd` がゲームの中で組み立てる） | 対戦の相手の3Dの体 (緑の作業服を着たマネキン人形) と、その動き。陰影と輪郭線のシェーダー (`shaders/toon.gdshader`、`shaders/outline.gdshader`) | 自作（AIが書いたスクリプト） | 自社 | あり | 対戦の相手 |
+| （ファイルなし。`scripts/versus/versus_model.gd` がゲームの中で組み立てる） | 対戦の相手の3Dの体 (サイバーパンクのキャラクター6人: ランナー、ブルーザー、グリッチ、バイパー、メディック、アンドロイド。名前、見た目、説明文は独自にAIが考えた物) と、その動き。陰影と輪郭線のシェーダー (`shaders/toon.gdshader`、`shaders/outline.gdshader`) | 自作（AIが書いたスクリプト） | 自社 | あり | 対戦の相手 |
 | （ファイルなし） | 画面の文字 | Windows に入っている MS ゴシックを仮に使用。ゲームには同梱しない | 販売前に、商用利用できるドットフォントへ差し替える | なし | 死亡とクリアの画面、出口 |
 | `addons/godotsteam/` | GodotSteam GDExtension 4.24 (Steamworks SDK 1.65)。Steam の部屋、招待、中継通信 (SteamMultiplayerPeer)。Windows 64bit 用だけを入れた | https://codeberg.org/godotsteam/godotsteam/releases/tag/v4.24-gde | MIT (`addons/godotsteam/license.md`)。配布するゲームに著作権表示と許諾文を含める | なし | 対戦の Steam の部屋 |
 | `addons/godotsteam/win64/steam_api64.dll` | Steam の API (Valve の Steamworks SDK の再配布用ファイル。GodotSteam に同梱) | Valve | Steamworks SDK Access Agreement。Steam で配布するゲームに同梱してよい | なし | 同上 |

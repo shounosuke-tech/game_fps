@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="CharacterSettings" format=3]
+
+[ext_resource type="Script" path="res://scripts/versus/character_settings.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+name_key = "CHAR_ANDROID"
+role_key = "CHAR_ANDROID_ROLE"
+max_health = 205
+speed_multiplier = 0.96
+regen_rate_multiplier = 1.0
+regen_delay_multiplier = 1.0
+body_scale = 1.1
+width_scale = 0.85
+head_scale = 0.85
+look = 5
+top_ramp = "chrome"
+bottom_ramp = "chrome"
+skin_ramp = "chrome"
+shoe_ramp = "black"
+accent_ramp = "glow_orange"

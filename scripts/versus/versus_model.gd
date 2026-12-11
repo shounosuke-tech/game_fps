@@ -43,6 +43,8 @@ var _shown_gun: WeaponSettings
 var _shown_holstered: bool = false
 ## 立った体の高さ。体 (Player) の準備は、このノードより後に終わるので、最初の描画で読む。
 var _stand_height: float = 0.0
+## 見せているキャラクター。null なら標準の体
+var _character: CharacterSettings
 
 var _root: Node3D
 var _pelvis: Node3D
@@ -58,6 +60,7 @@ var _arm_parts: Array[Array] = []
 
 func _ready() -> void:
 	_player = owner as Player
+	_character = _player.character
 	_build()
 	_player.damaged.connect(func() -> void: _hurt_left = HURT_TIME)
 	# 体 (Player) と銃の準備は、このノードより後に終わる。
@@ -96,7 +99,7 @@ func _process(delta: float) -> void:
 	_recoil_left = maxf(_recoil_left - delta, 0.0)
 	_punch_left = maxf(_punch_left - delta, 0.0)
 	_kick_left = maxf(_kick_left - delta, 0.0)
-	pose.head_height = _player.body_height() - Player.HEAD_DROP
+	pose.head_height = _player.head_height() / _size()
 	if _stand_height <= 0.0:
 		_stand_height = _player.body_height()
 	pose.crouch = clampf(inverse_lerp(_stand_height, _player.settings.crouch_height, _player.body_height()), 0.0, 1.0)
@@ -114,6 +117,12 @@ func _process(delta: float) -> void:
 ## 姿勢を関節に当てはめる。
 func _apply() -> void:
 	_root.rotation = Vector3(pose.fall, _player.yaw, 0.0)
+	# 体全体を、身長と横幅の倍率で伸ばす (関節は横の軸まわりにしか回らないので、横幅だけ違ってもゆがまない)。
+	var size: float = _size()
+	var width: float = _character.width_scale if _character else 1.0
+	var head: float = _character.head_scale if _character else 1.0
+	_root.scale = Vector3(width * size, size, size)
+	_head.scale = Vector3(head / width, head, head)
 	_pelvis.position = Vector3(0.0, pose.hip_height, pose.hip_back)
 	_torso.rotation.x = pose.torso_pitch
 	_head.rotation.x = pose.head_pitch
@@ -190,38 +199,117 @@ func _gun_length() -> float:
 
 
 func _build() -> void:
+	var look: CharacterSettings.Look = _character.look if _character else CharacterSettings.Look.RUNNER
+	var top: String = _ramp("top")
+	var bottom: String = _ramp("bottom")
+	var skin: String = _ramp("skin")
+	var accent: String = _ramp("accent")
 	_root = Node3D.new()
 	add_child(_root)
 	_pelvis = _joint(_root, Vector3.ZERO)
-	_part(_pelvis, "workwear", Vector3(0.0, 0.02, 0.0), Vector3(0.34, 0.16, 0.2))
+	_part(_pelvis, bottom, Vector3(0.0, 0.02, 0.0), Vector3(0.34, 0.16, 0.2))
 	# 脚: 腰の関節に腿、膝の関節にすねと靴。
 	for side: int in 2:
 		var x: float = 0.1 if side == 0 else -0.1
 		var hip: Node3D = _joint(_pelvis, Vector3(x, 0.0, 0.0))
-		_part(hip, "workwear", Vector3(0.0, -BodyPose.THIGH * 0.5, 0.0), Vector3(0.15, BodyPose.THIGH, 0.16))
+		_part(hip, bottom, Vector3(0.0, -BodyPose.THIGH * 0.5, 0.0), Vector3(0.15, BodyPose.THIGH, 0.16))
 		var knee: Node3D = _joint(hip, Vector3(0.0, -BodyPose.THIGH, 0.0))
-		_part(knee, "workwear", Vector3(0.0, -BodyPose.SHIN * 0.5, 0.0), Vector3(0.13, BodyPose.SHIN, 0.14))
-		_part(knee, "black", Vector3(0.0, -BodyPose.SHIN - BodyPose.FOOT * 0.5, -0.04), Vector3(0.13, BodyPose.FOOT, 0.25))
+		_part(knee, bottom, Vector3(0.0, -BodyPose.SHIN * 0.5, 0.0), Vector3(0.13, BodyPose.SHIN, 0.14))
+		_part(knee, _ramp("shoe"), Vector3(0.0, -BodyPose.SHIN - BodyPose.FOOT * 0.5, -0.04), Vector3(0.13, BodyPose.FOOT, 0.25))
 		_thighs.append(hip)
 		_knees.append(knee)
-	# 胴: 作業服の上着と、胸の名札。
+	# 胴と首
 	_torso = _joint(_pelvis, Vector3(0.0, 0.0, 0.0))
-	_part(_torso, "workwear", Vector3(0.0, BodyPose.TORSO * 0.55, 0.0), Vector3(0.42, BodyPose.TORSO * 0.8, 0.23))
-	_part(_torso, "mannequin", Vector3(-0.1, BodyPose.TORSO * 0.75, -0.118), Vector3(0.09, 0.04, 0.01))
-	# 首と、のっぺりした頭 (中心を軸に回す)。目の代わりのくぼみが2つ。
-	_part(_torso, "mannequin", Vector3(0.0, BodyPose.TORSO + 0.03, 0.0), Vector3(0.09, 0.07, 0.09), true)
+	_part(_torso, top, Vector3(0.0, BodyPose.TORSO * 0.55, 0.0), Vector3(0.42, BodyPose.TORSO * 0.8, 0.23))
+	_part(_torso, skin, Vector3(0.0, BodyPose.TORSO + 0.03, 0.0), Vector3(0.09, 0.07, 0.09), true)
+	# 頭 (中心を軸に回す)。前は -z。
 	_head = _joint(_torso, Vector3(0.0, BodyPose.TORSO + BodyPose.NECK, 0.0))
-	_part(_head, "mannequin", Vector3.ZERO, Vector3(0.21, 0.27, 0.23), false, true)
-	for x: float in [-0.05, 0.05]:
-		_part(_head, "black", Vector3(x, 0.02, -0.108), Vector3(0.035, 0.025, 0.01))
+	_part(_head, skin, Vector3.ZERO, Vector3(0.21, 0.27, 0.23), false, true)
 	# 腕: 肩の高さの中心を、上下の向きに合わせて回す。腕は毎回、肩から手へ渡す。
 	_arms = _joint(_torso, Vector3(0.0, BodyPose.TORSO - BodyPose.SHOULDER_DROP, 0.0))
+	var forearm: String = accent if look == CharacterSettings.Look.BRUISER else top
 	for side: int in 2:
-		var upper: Node3D = _part(_arms, "workwear", Vector3.ZERO, Vector3(ARM_WIDTH, ARM_WIDTH, 1.0))
-		var lower: Node3D = _part(_arms, "workwear", Vector3.ZERO, Vector3(ARM_WIDTH * 0.9, ARM_WIDTH * 0.9, 1.0))
-		var hand: Node3D = _part(_arms, "mannequin", Vector3.ZERO, Vector3(0.08, 0.09, 0.09))
+		var upper: Node3D = _part(_arms, top, Vector3.ZERO, Vector3(ARM_WIDTH, ARM_WIDTH, 1.0))
+		var lower: Node3D = _part(_arms, forearm, Vector3.ZERO, Vector3(ARM_WIDTH * 0.9, ARM_WIDTH * 0.9, 1.0))
+		var hand: Node3D = _part(_arms, skin, Vector3.ZERO, Vector3(0.08, 0.09, 0.09))
 		_arm_parts.append([upper, lower, hand])
 	_gun = _joint(_arms, Vector3.ZERO)
+	_decorate(look, top, bottom, skin, accent)
+
+
+## キャラクターごとの飾り。遠くからでも形で見分けられるようにする。
+func _decorate(look: CharacterSettings.Look, top: String, bottom: String, skin: String, accent: String) -> void:
+	var chest: float = BodyPose.TORSO * 0.55
+	match look:
+		CharacterSettings.Look.RUNNER:
+			# 運び屋: フードと、目を覆う光るバイザー、小さな背負い袋。
+			_part(_head, top, Vector3(0.0, 0.04, 0.035), Vector3(0.25, 0.25, 0.22))
+			_part(_head, accent, Vector3(0.0, 0.02, -0.112), Vector3(0.2, 0.045, 0.03))
+			_part(_torso, bottom, Vector3(0.0, chest + 0.04, 0.15), Vector3(0.28, 0.3, 0.1))
+		CharacterSettings.Look.BRUISER:
+			# 用心棒: 大きな肩当てと金属の腕、とさか頭、あご。
+			for x: float in [-0.25, 0.25]:
+				_part(_arms, accent, Vector3(x, 0.04, 0.0), Vector3(0.18, 0.13, 0.22))
+			_part(_head, top, Vector3(0.0, 0.13, 0.0), Vector3(0.04, 0.08, 0.22))
+			_part(_head, skin, Vector3(0.0, -0.08, -0.06), Vector3(0.16, 0.08, 0.1))
+			_eyes(skin)
+			_part(_pelvis, "black", Vector3(0.0, 0.1, 0.0), Vector3(0.36, 0.05, 0.22))
+		CharacterSettings.Look.GLITCH:
+			# 小柄なハッカー: 大きなヘッドホン、光る目、アンテナの付いた背負い物。
+			for x: float in [-0.12, 0.12]:
+				_part(_head, "black", Vector3(x, 0.0, 0.0), Vector3(0.05, 0.12, 0.12))
+			_part(_head, accent, Vector3(0.0, 0.14, 0.0), Vector3(0.26, 0.03, 0.04))
+			_eyes(accent)
+			_part(_torso, "black", Vector3(0.0, chest, 0.15), Vector3(0.3, 0.34, 0.1))
+			_part(_torso, accent, Vector3(0.1, chest + 0.32, 0.17), Vector3(0.02, 0.3, 0.02))
+		CharacterSettings.Look.VIPER:
+			# 刀使い: 長いコートの裾、光るマスクとマフラー、背中の刀。
+			_part(_pelvis, top, Vector3(0.0, -0.22, 0.1), Vector3(0.38, 0.5, 0.04))
+			_part(_head, accent, Vector3(0.0, -0.05, -0.1), Vector3(0.2, 0.08, 0.05))
+			_part(_torso, accent, Vector3(0.08, BodyPose.TORSO - 0.12, 0.13), Vector3(0.06, 0.3, 0.03))
+			_eyes(skin)
+			_part(_torso, "metal", Vector3(0.0, chest, 0.14), Vector3(0.03, 0.75, 0.03)).rotation.z = 0.6
+			_part(_torso, accent, Vector3(-0.17, chest + 0.26, 0.14), Vector3(0.04, 0.1, 0.04)).rotation.z = 0.6
+		CharacterSettings.Look.MEDIC:
+			# 闇医者: 白衣の裾、ゴーグル、腕章と胸の線 (十字は使わない)、医療用の背負い物。
+			_part(_pelvis, top, Vector3(0.0, -0.18, 0.02), Vector3(0.4, 0.4, 0.25))
+			_part(_head, accent, Vector3(0.0, 0.03, -0.11), Vector3(0.2, 0.05, 0.04))
+			_part(_torso, accent, Vector3(0.0, chest + 0.1, -0.118), Vector3(0.3, 0.03, 0.01))
+			_part(_torso, bottom, Vector3(0.0, chest, 0.15), Vector3(0.3, 0.3, 0.1))
+			_part(_torso, accent, Vector3(0.0, chest + 0.1, 0.205), Vector3(0.1, 0.04, 0.01))
+			for x: float in [-0.23, 0.23]:
+				_part(_arms, accent, Vector3(x, -0.06, 0.0), Vector3(0.1, 0.04, 0.1))
+		CharacterSettings.Look.ANDROID:
+			# 警備用の機械人形: 光る一本線のバイザー、胸の光る線、関節の黒い継ぎ目。
+			_part(_head, accent, Vector3(0.0, 0.02, -0.112), Vector3(0.17, 0.025, 0.03))
+			_part(_head, "black", Vector3(0.0, -0.06, -0.09), Vector3(0.1, 0.02, 0.04))
+			_part(_torso, accent, Vector3(0.0, chest, -0.118), Vector3(0.04, 0.24, 0.01))
+			_part(_pelvis, "black", Vector3(0.0, 0.11, 0.0), Vector3(0.3, 0.04, 0.18))
+			for x: float in [-0.13, 0.13]:
+				_part(_head, "black", Vector3(x, 0.02, 0.0), Vector3(0.02, 0.06, 0.06))
+
+
+## 目を2つ描く (顔の前の小さな箱)。
+func _eyes(ramp: String) -> void:
+	var color: String = "black" if ramp == _ramp("skin") else ramp
+	for x: float in [-0.05, 0.05]:
+		_part(_head, color, Vector3(x, 0.02, -0.112), Vector3(0.035, 0.025, 0.01))
+
+
+## 部位の色の段階の名前 (キャラクターの設定から)。キャラクターがなければ標準の色。
+func _ramp(part: String) -> String:
+	if _character == null:
+		return {"top": "teal", "bottom": "navy", "skin": "skin", "shoe": "black", "accent": "glow_cyan"}[part]
+	match part:
+		"top":
+			return _character.top_ramp
+		"bottom":
+			return _character.bottom_ramp
+		"skin":
+			return _character.skin_ramp
+		"shoe":
+			return _character.shoe_ramp
+	return _character.accent_ramp
 
 
 ## 持っている銃を作り直す。床の銃の絵の幅で長さを決め、長い銃には銃床を付ける。
@@ -291,3 +379,8 @@ func _material(ramp: String) -> ShaderMaterial:
 ## 頭の中心の、世界での位置 (当たり判定の頭と合っているかを確かめるため)。
 func head_center() -> Vector3:
 	return _head.global_position
+
+
+## 身長の倍率。
+func _size() -> float:
+	return _character.body_scale if _character else 1.0

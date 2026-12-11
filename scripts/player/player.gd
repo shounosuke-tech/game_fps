@@ -50,6 +50,9 @@ var input: PlayerInput = PlayerInput.new()
 var last_attacker: Node = null
 ## 体力の上限。0 なら設定 (settings.max_health) のまま。対戦では、場に出す前に対戦用の値を入れる。
 var max_health: int = 0
+## 対戦のキャラクター。場に出す前に入れる。null なら標準の体 (1人用)。
+## 体力の上限 (max_health が 0 のとき)、速さ、弾の当たり判定の大きさ、目の高さが変わる。移動の当たり判定は変わらない
+var character: CharacterSettings
 ## 撃たれても体力が減らない残り時間 (秒)。対戦で、生き返った直後に使う
 var protected_left: float = 0.0
 
@@ -109,12 +112,17 @@ var _body_layer: int
 @onready var _shape: CylinderShape3D = _collision.shape as CylinderShape3D
 @onready var _stand_height: float = _shape.height
 @onready var _stand_eye_height: float = _camera.position.y
+## しゃがんだときの目の高さ。キャラクターの身長に合わせる
+var _crouch_eye_height: float = 0.0
 @onready var _base_fov: float = _camera.fov
 
 
 func _ready() -> void:
 	if max_health <= 0:
-		max_health = settings.max_health
+		max_health = character.max_health if character else settings.max_health
+	var size: float = character.body_scale if character else 1.0
+	_stand_eye_height *= size
+	_crouch_eye_height = settings.crouch_eye_height * size
 	health = max_health
 	yaw = rotation.y
 	rotation = Vector3.ZERO
@@ -130,6 +138,7 @@ func _ready() -> void:
 	for child: Node in get_children():
 		if child is Hitbox:
 			_hitboxes.append(child)
+	_scale_hitboxes()
 	_update_hitboxes()
 	if not local:
 		_camera.current = false
@@ -340,7 +349,7 @@ func set_remote_pose(position_value: Vector3, yaw_value: float, pitch_value: flo
 		_collision.position.y = height * 0.5
 		_update_hitboxes()
 	var crouch_amount: float = inverse_lerp(_stand_height, settings.crouch_height, height)
-	_eye_height = lerpf(_stand_eye_height, settings.crouch_eye_height, crouch_amount)
+	_eye_height = lerpf(_stand_eye_height, _crouch_eye_height, crouch_amount)
 
 
 ## 通信: 部屋が、参加者から届いた向きにする。向きには反動を含むので、体の側の反動は消す。
@@ -451,7 +460,7 @@ func body_height() -> float:
 func aim_points() -> PackedVector3Array:
 	var points: PackedVector3Array = [
 		body_center(),
-		global_position + Vector3.UP * (_shape.height - 0.2),
+		global_position + Vector3.UP * head_height(),
 		global_position + Vector3.UP * 0.25,
 	]
 	if absf(_lean) > 0.05:
@@ -479,8 +488,10 @@ func _target_speed() -> float:
 	var speed: float = settings.sprint_speed if input.sprint else settings.walk_speed
 	if is_crouching:
 		speed = settings.crouch_speed
-	# のぞき込んでいる間は走れない。狙撃銃などは、さらに遅くなる。
-	return minf(speed, settings.aim_speed * weapon.settings.ads_move_multiplier) if is_aiming else speed
+	if is_aiming:
+		# のぞき込んでいる間は走れない。狙撃銃などは、さらに遅くなる。
+		speed = minf(speed, settings.aim_speed * weapon.settings.ads_move_multiplier)
+	return speed * (character.speed_multiplier if character else 1.0)
 
 
 ## スライディングの開始と終了を判定し、開始時の加速を反映した水平速度を返す。
@@ -644,13 +655,32 @@ func _update_crouch(delta: float) -> void:
 
 
 ## 弾が当たる部位を、しゃがみに合わせて動かす。頭は上端、胴は頭より下。
+## 弾の当たり判定の大きさを、キャラクターに合わせる。形は体ごとに別の物にする (他の体の形を変えないため)。
+func _scale_hitboxes() -> void:
+	for hitbox: Hitbox in _hitboxes:
+		var shape: CollisionShape3D = hitbox.get_child(0) as CollisionShape3D
+		shape.shape = shape.shape.duplicate()
+		if hitbox.is_weak_point:
+			var head: SphereShape3D = shape.shape as SphereShape3D
+			head.radius *= character.head_scale * character.body_scale if character else 1.0
+		else:
+			var body: CylinderShape3D = shape.shape as CylinderShape3D
+			body.radius *= character.width_scale * character.body_scale if character else 1.0
+
+
+## 頭の当たり判定の中心の高さ (足元から)。身長の倍率を掛け、しゃがむと下がる。
+func head_height() -> float:
+	return (_shape.height - HEAD_DROP) * (character.body_scale if character else 1.0)
+
+
 func _update_hitboxes() -> void:
+	var size: float = character.body_scale if character else 1.0
 	for hitbox: Hitbox in _hitboxes:
 		if hitbox.is_weak_point:
-			hitbox.position.y = _shape.height - HEAD_DROP
+			hitbox.position.y = head_height()
 		else:
 			var body: CylinderShape3D = (hitbox.get_child(0) as CollisionShape3D).shape as CylinderShape3D
-			body.height = _shape.height - HEAD_DROP * 2.0
+			body.height = (_shape.height - HEAD_DROP * 2.0) * size
 			hitbox.position.y = body.height * 0.5
 
 
@@ -708,7 +738,7 @@ func _update_eye(start: Vector3, stepped_up: bool, grounded: bool, delta: float)
 				_step_offset - moved.y, -settings.max_step_height, settings.max_step_height
 			)
 	var crouch_amount: float = inverse_lerp(_stand_height, settings.crouch_height, _shape.height)
-	_eye_height = lerpf(_stand_eye_height, settings.crouch_eye_height, crouch_amount) + _step_offset
+	_eye_height = lerpf(_stand_eye_height, _crouch_eye_height, crouch_amount) + _step_offset
 
 
 func _update_camera() -> void:

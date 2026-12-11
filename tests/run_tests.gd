@@ -65,6 +65,7 @@ func _run() -> void:
 	await _test_gun_view()
 	_test_body_pose()
 	await _test_versus_model()
+	await _test_characters()
 	# 音の再生中に終了するとエラーになるため、片付けて音声処理を待つ。
 	_player.queue_free()
 	for child: Node in root.get_children():
@@ -1651,8 +1652,9 @@ func _test_bot_brain() -> void:
 	_check("向きは近い回り方で変える", is_equal_approx(BotBrain.turn_toward(3.0, -3.0, 0.1), 3.1), BotBrain.turn_toward(3.0, -3.0, 0.1))
 
 
-func _spawn_versus(position: Vector3, bot: bool) -> Player:
+func _spawn_versus(position: Vector3, bot: bool, character: CharacterSettings = null) -> Player:
 	var player: Player = (load(VERSUS_PLAYER_SCENE) as PackedScene).instantiate() as Player
+	player.character = character
 	player.local = false
 	if bot:
 		var controller: BotController = BotController.new()
@@ -1862,6 +1864,57 @@ func _test_versus_model() -> void:
 	await _seconds(0.1)
 
 
+## キャラクター: 体の大きさに合わせた当たり判定、体力、速さ、回復、選択欄。
+func _test_characters() -> void:
+	var versus: VersusSettings = load("res://config/versus_settings.tres") as VersusSettings
+	var names: Dictionary[String, bool] = {}
+	for character: CharacterSettings in versus.characters:
+		names[character.name_key] = true
+	_check("キャラクターは6体で、名前が重ならない", versus.characters.size() == 6 and names.size() == 6, names.keys())
+	await _place(Vector3(4, 0.05, 8))
+	var bruiser: CharacterSettings = versus.characters[1]
+	var glitch: CharacterSettings = versus.characters[2]
+	var big: Player = _spawn_versus(Vector3(-1, 0.05, 6), false, bruiser)
+	var small: Player = _spawn_versus(Vector3(1, 0.05, 6), false, glitch)
+	await _seconds(0.3)
+	for player: Player in [big, small]:
+		var model: VersusModel = player.get_node("Model") as VersusModel
+		var head: Hitbox = player.hitbox(true)
+		_check("%s: 頭の絵は当たり判定の頭と重なる" % player.character.name_key, model.head_center().distance_to(head.global_position) < 0.06, [model.head_center(), head.global_position])
+		_check("%s: 体力はキャラクターの値" % player.character.name_key, player.max_health == player.character.max_health and player.health == player.character.max_health, player.health)
+	var big_head: float = (big.hitbox(true).get_child(0) as CollisionShape3D).shape.get("radius")
+	var small_head: float = (small.hitbox(true).get_child(0) as CollisionShape3D).shape.get("radius")
+	var big_body: float = (big.hitbox(false).get_child(0) as CollisionShape3D).shape.get("radius")
+	var small_body: float = (small.hitbox(false).get_child(0) as CollisionShape3D).shape.get("radius")
+	_check("大きいキャラクターは、頭と体の当たり判定も大きい", big_head > small_head * 1.2 and big_body > small_body * 1.3, [big_head, small_head, big_body, small_body])
+	_check("目の高さは体の大きさに合う", big.head_height() > small.head_height() + 0.2, [big.head_height(), small.head_height()])
+	_check("当たり判定の形は他の人と共有しない", big.hitbox(true).get_child(0) != small.hitbox(true).get_child(0) and (big.hitbox(true).get_child(0) as CollisionShape3D).shape != (small.hitbox(true).get_child(0) as CollisionShape3D).shape, "")
+	_check("足の遅いキャラクターは、移動の速さが下がる", big._target_speed() < small._target_speed() * 0.95, [big._target_speed(), small._target_speed()])
+	big.queue_free()
+	small.queue_free()
+	await _seconds(0.1)
+	# 回復役は早く、速く回復する。
+	var medic: CharacterSettings = versus.characters[4]
+	var normal: HealthRegen = HealthRegen.new(versus)
+	var quick: HealthRegen = HealthRegen.new(versus, medic)
+	var normal_health: int = 100
+	var quick_health: int = 100
+	for i: int in 60 * 6:
+		normal_health += normal.advance(1.0 / 60.0, normal_health, 400)
+		quick_health += quick.advance(1.0 / 60.0, quick_health, 400)
+	_check("回復役は、ほかより多く回復する", quick_health > normal_health + 10, [quick_health, normal_health])
+	# 選択欄: 端から反対の端へ回り、設定に残る。
+	UserSettings.set_versus_character(0)
+	var picker: CharacterPicker = CharacterPicker.new()
+	picker.setup(versus.characters)
+	picker.step(-1)
+	_check("選択欄は端から反対の端へ回り、設定に残る", picker.index == 5 and UserSettings.versus_character == 5, picker.index)
+	UserSettings.load_settings()
+	_check("選んだキャラクターは次の起動でも残る", UserSettings.versus_character == 5, UserSettings.versus_character)
+	picker.free()
+	UserSettings.set_versus_character(0)
+
+
 ## W-3: 手元の絵 (画面全体の5枚)、撃った絵、薬莢、リロードの絵、左利きの反転。
 func _test_gun_view() -> void:
 	await _place(Vector3(4, 0.05, 8))
@@ -1912,10 +1965,18 @@ func _test_versus_match() -> void:
 	title.versus_button.pressed.emit()
 	await _seconds(0.1)
 	_check("対戦を選ぶと、遊び方を選ぶ画面になる", title.bots_button.is_visible_in_tree() and title.host_button.is_visible_in_tree() and title.join_button.is_visible_in_tree() and not title.single_button.is_visible_in_tree(), title.bots_button.is_visible_in_tree())
+	title.character_picker.step(1)
+	_check("対戦の画面でキャラクターを選ぶと、設定に残る", title.character_picker.is_visible_in_tree() and UserSettings.versus_character == 1, UserSettings.versus_character)
 	title.bots_button.pressed.emit()
 	await _seconds(1.0)
 	var main: VersusMain = _versus_main()
-	_check("対戦を選ぶと、人1人とボット7体の試合が始まる", main != null and main.players.size() == 8 and main.local_player.max_health == main.settings.player_health and main.local_player.local and main.players.filter(func(p: Player) -> bool: return p.local).size() == 1, current_scene)
+	_check("対戦を選ぶと、人1人とボット7体の試合が始まる", main != null and main.players.size() == 8 and main.local_player.local and main.players.filter(func(p: Player) -> bool: return p.local).size() == 1, current_scene)
+	var bruiser: CharacterSettings = main.settings.characters[1]
+	var bot_characters_ok: bool = main.characters.size() == 8
+	for slot: int in main.characters.size():
+		bot_characters_ok = bot_characters_ok and main.characters[slot] >= 0 and main.characters[slot] < main.settings.characters.size() and main.players[slot].character == main.settings.characters[main.characters[slot]]
+	_check("自分は選んだキャラクターで、ボットは6体の中から選ばれる", main.local_player.character == bruiser and main.local_player.max_health == bruiser.max_health and bot_characters_ok, main.characters)
+	UserSettings.set_versus_character(0)
 	var spread: float = INF
 	for a: Player in main.players:
 		for b: Player in main.players:
@@ -1966,6 +2027,8 @@ func _test_versus_match() -> void:
 	var bot: Player = main.players[1]
 	if me.health <= 0:
 		await _seconds(main.settings.respawn_delay + 0.2)
+	# 生き返った直後の守りが切れるまで待つ。
+	await _until(func() -> bool: return me.health > 0 and me.protected_left <= 0.0, 10.0)
 	var bot_score: int = main.rules.score(1)
 	var hud: VersusHud = current_scene.get_node("Hud") as VersusHud
 	me.take_damage(1000, bot)
@@ -1979,13 +2042,13 @@ func _test_versus_match() -> void:
 	for marker: Node in get_nodes_in_group("spawn_points"):
 		if Vector2((marker as Node3D).global_position.x - me.global_position.x, (marker as Node3D).global_position.z - me.global_position.z).length() < 0.5:
 			on_spawn = true
-	_check("決めた時間で、復活地点に生き返る", me.health == main.settings.player_health and on_spawn and me.weapon.state.reserve >= main.settings.spawn_reserve, [me.health, me.global_position, me.weapon.state.reserve])
+	_check("決めた時間で、復活地点に生き返る", me.health == me.max_health and on_spawn and me.weapon.state.reserve >= main.settings.spawn_reserve, [me.health, me.global_position, me.weapon.state.reserve])
 	_check("生き返ると、倒れた表示は消える", hud.down_label.text == "", hud.down_label.text)
 
 	# 生き返った直後は撃たれても減らない。自分が撃つと終わる。体力はしばらくすると回復する。
 	_check("生き返った直後は守られ、残り時間が出る", me.is_protected() and hud.protection_label.visible, me.protected_left)
 	me.take_damage(50, bot)
-	_check("守られている間は、撃たれても体力が減らない", me.health == main.settings.player_health, me.health)
+	_check("守られている間は、撃たれても体力が減らない", me.health == me.max_health, me.health)
 	me.input.shoot_pressed = true
 	await _seconds(0.1)
 	_check("自分が撃つと、守りは終わる", not me.is_protected() and not hud.protection_label.visible, me.protected_left)
@@ -1995,9 +2058,9 @@ func _test_versus_match() -> void:
 			other.simulate = false
 	me.take_damage(60, bot)
 	await _seconds(main.settings.regen_delay - 0.5)
-	_check("撃たれてしばらくは、体力が戻らない", me.health == main.settings.player_health - 60, me.health)
+	_check("撃たれてしばらくは、体力が戻らない", me.health == me.max_health - 60, me.health)
 	await _seconds(1.5)
-	_check("しばらく撃たれなければ、体力が戻り始める", me.health > main.settings.player_health - 60, me.health)
+	_check("しばらく撃たれなければ、体力が戻り始める", me.health > me.max_health - 60, me.health)
 
 	# 時間切れで終わり、順位が出る。
 	main.rules.time_left = 0.1
@@ -2164,10 +2227,17 @@ func _test_net_match() -> void:
 	var client: VersusMain = mains[1]
 	await _until(func() -> bool: return client.phase == VersusMain.Phase.LOBBY, 3.0)
 	_check("部屋に入ると、待合室で開始を待つ", host.phase == VersusMain.Phase.LOBBY and client.phase == VersusMain.Phase.LOBBY and host.session.peers().size() == 1, [host.phase, client.phase])
+	# 参加者が待合室でキャラクターを選び直すと、部屋へ伝わる。
+	UserSettings.set_versus_character(4)
+	client.send_character()
+	await _until(func() -> bool: return host._chosen.get(client.session.my_id(), -1) == 4, 2.0)
+	_check("待合室で選んだキャラクターは部屋へ伝わる", host._chosen.get(client.session.my_id(), -1) == 4 and client._hud.character_picker.visible, host._chosen)
 	host._start_match()
 	await _until(func() -> bool: return client.phase == VersusMain.Phase.PLAYING, 2.0)
 	var me: Player = client.local_player
 	_check("試合が始まると、人とボットで枠が埋まる", client.players.size() == 2 and host.players.size() == 2 and me != null and client.my_slot == 0 and me.simulate and not client.players[1].simulate and host.owners[0] == client.session.my_id() and host.owners[1] == VersusMain.BOT_OWNER, [client.players.size(), client.my_slot])
+	_check("選んだキャラクターで試合に出て、両方で同じに見える", host.characters[0] == 4 and client.characters[0] == 4 and me.character == versus.characters[4] and me.max_health == versus.characters[4].max_health and host.characters[1] >= 0 and host.characters[1] < versus.characters.size() and client.characters[1] == host.characters[1], [host.characters, client.characters])
+	UserSettings.set_versus_character(0)
 	_check("部屋の、参加者の体は入力で動く", host.players[0].local == false and host.players[0].device_input == false and host._queues.has(0), host._queues.keys())
 
 	# 的にする体: ボットの頭脳を外し、部屋の側で入力を入れて動かす。
@@ -2213,7 +2283,7 @@ func _test_net_match() -> void:
 	await _seconds(0.4)
 	target.input.move = Vector2.ZERO
 	_check("見えている相手は、部屋より遅れて映る", behind > LagCompensation.BODY_RADIUS, behind)
-	_check("遅れて映った相手を撃っても、部屋で当たる", target.health < versus.player_health and landed.has(true), [target.health, landed])
+	_check("遅れて映った相手を撃っても、部屋で当たる", target.health < target.max_health and landed.has(true), [target.health, landed])
 	_check("部屋で減った体力が、参加者の画面にも届く", puppet.health == target.health, [puppet.health, target.health])
 
 	# 部屋で倒すと、得点、倒した知らせ、落ちた弾、復活が参加者に届く。
@@ -2221,12 +2291,12 @@ func _test_net_match() -> void:
 	await _seconds(0.3)
 	_check("倒した記録が参加者に届く", client.rules.score(0) == 1 and host.rules.score(0) == 1 and client._drops.size() == 1 and puppet.health == 0, [client.rules.score(0), client._drops.size(), puppet.health])
 	await _seconds(0.6)
-	_check("相手が生き返ると、参加者の画面でも生き返る", puppet.health == versus.player_health and client._lives[1] == 1 and target.health == versus.player_health, [puppet.health, client._lives])
+	_check("相手が生き返ると、参加者の画面でも生き返る", puppet.health == puppet.max_health and client._lives[1] == 1 and target.health == target.max_health, [puppet.health, client._lives])
 	me_on_host.take_damage(1000, target)
 	await _seconds(0.3)
 	_check("自分が倒されると、倒した相手が出る", me.health == 0 and client._hud.down_label.text.contains(client.display_name(puppet)), [me.health, client._hud.down_label.text])
 	await _seconds(0.6)
-	_check("自分も決めた時間で生き返る", me.health == versus.player_health and client._hud.down_label.text == "" and me.global_position.distance_to(me_on_host.global_position) < 0.5, [me.health, me.global_position])
+	_check("自分も決めた時間で生き返る", me.health == me.max_health and client._hud.down_label.text == "" and me.global_position.distance_to(me_on_host.global_position) < 0.5, [me.health, me.global_position])
 
 	# 床の銃は部屋が拾う判定をし、拾った銃は参加者の手にも届く。
 	var smg_host: GunPickup = host.find_child("SmgNorth", true, false) as GunPickup
