@@ -27,7 +27,7 @@ mag_out_sound = ExtResource("mag_out")
 mag_in_sound = ExtResource("mag_in")
 rack_sound = ExtResource("rack")
 
-damage = 34
+damage = 25
 weak_point_multiplier = 1.5
 shots_per_second = 5.0
 magazine_size = 7
@@ -48,3 +48,7 @@ gun_kick = 14.0
 ads_zoom = 1.5
 ads_time = 0.12
 ads_recoil_multiplier = 0.5
+hip_spread = 0.8
+falloff_start = 25.0
+falloff_end = 50.0
+falloff_min_multiplier = 0.7

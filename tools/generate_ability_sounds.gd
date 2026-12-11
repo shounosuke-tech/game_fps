@@ -2,7 +2,7 @@ extends SceneTree
 ## 対戦のスキルと ULT の効果音を作る (assets/sounds/abilities/)。音の重ね方は tools/generate_guns.gd と同じ。
 ## 実行: GODOT --headless --path . -s tools/generate_ability_sounds.gd
 ##
-## 作る音: 突進 (dash)、体当たり (ram)、斬る (slash)、探知 (pulse)、回復 (heal)、壁 (wall)、ULT (ult)、砲台の発射 (turret_shot)
+## 作る音: 突進 (dash)、体当たり (ram)、斬る (slash)、探知 (pulse)、回復 (heal)、壁 (wall)、ULT (ult)、砲台の発射 (turret_shot)、置いた物が壊れる (break)
 
 const SOUND_DIR: String = "res://assets/sounds/abilities/"
 const RATE: int = 22050
@@ -52,6 +52,12 @@ func _initialize() -> void:
 	_mix("turret_shot", [
 		[0.0, 0.01, 3400.0, 3400.0, 1.0, 0.9, 220.0, 0.6],
 		[0.0, 0.09, 260.0, 120.0, 0.6, 0.35, 40.0, 0.7],
+	])
+	# 置いた物が壊れる: 金属が割れて崩れる「ばしゃっ」
+	_mix("break", [
+		[0.0, 0.25, 0.0, 0.0, 1.0, 0.7, 9.0, 0.7],
+		[0.0, 0.08, 1800.0, 900.0, 0.6, 0.8, 30.0, 0.5],
+		[0.04, 0.3, 150.0, 60.0, 0.5, 0.2, 10.0, 0.8],
 	])
 	print("abilities: sounds written to ", SOUND_DIR)
 	quit()

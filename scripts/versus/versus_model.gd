@@ -22,6 +22,11 @@ const KICK_TIME: float = 0.4
 const WORLD_PIXELS_PER_METER: float = 60.0
 ## これより長い銃は、肩に当てて両手で構える
 const LONG_GUN: float = 0.5
+## 刀 (技「抜刀」の間、素手の代わりに右手に持つ)。刃の長さ (m)、構えの前への傾きと、斬るときの振り始めと振り終わりの傾き (ラジアン、x と z)
+const BLADE_LENGTH: float = 0.75
+const BLADE_REST: Vector3 = Vector3(-0.5, 0.0, 0.15)
+const BLADE_SWING_FROM: Vector3 = Vector3(0.3, 0.0, 0.6)
+const BLADE_SWING_TO: Vector3 = Vector3(-2.0, 0.0, -0.7)
 
 var _player: Player
 var _hurt_left: float = 0.0
@@ -37,6 +42,7 @@ var _stand_height: float = 0.0
 ## 見せているキャラクター。null なら標準の体
 var _character: CharacterSettings
 var _gun: Node3D
+var _blade: Node3D
 
 
 func _ready() -> void:
@@ -90,6 +96,12 @@ func _apply() -> void:
 	_apply_pose(_player.yaw, _size(), width, head)
 	_gun.visible = not pose.holstered
 	_gun.position = pose.hands[0]
+	# 技「抜刀」の間は、素手の代わりに刀を握る。斬るときは上から振り下ろす。
+	var blade_on: bool = pose.holstered and _player.abilities != null and _player.abilities.blade() != null
+	_blade.visible = blade_on
+	if blade_on:
+		_blade.position = pose.hands[0]
+		_blade.rotation = BLADE_REST if pose.punch <= 0.0 and pose.kick <= 0.0 else BLADE_SWING_FROM.lerp(BLADE_SWING_TO, maxf(pose.punch, pose.kick))
 
 
 func _on_loadout_changed() -> void:
@@ -144,6 +156,8 @@ func _build() -> void:
 	var forearm: String = accent if look == CharacterSettings.Look.BRUISER else top
 	_build_body(top, bottom, skin, _ramp("shoe"), forearm)
 	_gun = _joint(_arms, Vector3.ZERO)
+	_blade = _joint(_arms, Vector3.ZERO)
+	_build_blade()
 	_decorate(look, top, bottom, skin, accent)
 
 
@@ -237,6 +251,14 @@ func _build_gun() -> void:
 	else:
 		_part(_gun, "metal", Vector3(0.0, 0.04, -length * 0.35), Vector3(0.04, 0.06, length * 0.75))
 	_part(_gun, "black", Vector3(0.0, -0.02, 0.0), Vector3(0.035, 0.08, 0.04))
+
+
+## 刀: 黒い柄、真鍮の鍔、銀の刃と光る刃先。手の所から上へ伸びる。
+func _build_blade() -> void:
+	_part(_blade, "black", Vector3(0.0, -0.04, 0.0), Vector3(0.035, 0.22, 0.035))
+	_part(_blade, "glow_yellow", Vector3(0.0, 0.075, 0.0), Vector3(0.09, 0.015, 0.06))
+	_part(_blade, "chrome", Vector3(0.0, 0.085 + BLADE_LENGTH * 0.5, 0.0), Vector3(0.012, BLADE_LENGTH, 0.045))
+	_part(_blade, "glow_cyan", Vector3(0.0, 0.085 + BLADE_LENGTH * 0.5, -0.026), Vector3(0.008, BLADE_LENGTH, 0.008))
 
 
 ## 身長の倍率。

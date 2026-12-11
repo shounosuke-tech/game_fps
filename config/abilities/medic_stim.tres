@@ -6,6 +6,7 @@
 [resource]
 script = ExtResource("1")
 name_key = "ABILITY_STIM"
+description_key = "ABILITY_STIM_DESC"
 use_sound = ExtResource("sound")
 cooldown = 14.0
 heal_amount = 60

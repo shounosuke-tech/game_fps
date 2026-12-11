@@ -6,6 +6,7 @@
 [resource]
 script = ExtResource("1")
 name_key = "ABILITY_ARMOR"
+description_key = "ABILITY_ARMOR_DESC"
 use_sound = ExtResource("sound")
 glow_color = Color(0.69, 0.675, 0.737, 1)
 charge_time = 150.0

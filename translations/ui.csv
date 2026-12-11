@@ -105,6 +105,18 @@ ABILITY_STIM,回復注射,STIM
 ABILITY_REPAIR,全身修復,FULL REPAIR
 ABILITY_BARRIER,防壁,BARRIER
 ABILITY_SENTRY,砲台,SENTRY
+ABILITY_DASH_DESC,移動キーの向きへ {distance}m すばやく跳ぶ,LEAP {distance}M TOWARD YOUR MOVE KEYS
+ABILITY_OVERDRIVE_DESC,{duration}秒、足が {speed_up}% 速くなり、リロードの時間が {reload}% になる,"{duration}S: MOVE {speed_up}% FASTER, RELOAD IN {reload}% TIME"
+ABILITY_RAM_DESC,前へ {distance}m 突進する。ぶつかった相手に {damage} ダメージを与え、吹き飛ばす,"CHARGE {distance}M. A HIT DEALS {damage} AND KNOCKS BACK"
+ABILITY_ARMOR_DESC,{duration}秒、受けるダメージが {guard}% 減る,{duration}S: TAKE {guard}% LESS DAMAGE
+ABILITY_PULSE_DESC,{duration}秒、{radius}m 以内の相手をミニマップに映す,{duration}S: SHOW ENEMIES WITHIN {radius}M ON THE MAP
+ABILITY_SCAN_DESC,{duration}秒、マップ全体の相手をミニマップに映す,{duration}S: SHOW ALL ENEMIES ON THE MAP
+ABILITY_LUNGE_DESC,前へ {distance}m 踏み込んで斬る。触れた相手に {damage} ダメージ,"LUNGE {distance}M AND SLASH. A HIT DEALS {damage}"
+ABILITY_BLADE_DESC,{duration}秒、銃をしまい刀を抜く。斬る威力 {melee}倍、届く距離 {reach}倍、足も速くなる,"{duration}S: DRAW A BLADE. CUTS DEAL {melee}X, REACH {reach}X, MOVE FASTER"
+ABILITY_STIM_DESC,体力をすぐに {heal} 戻す,RESTORE {heal} HEALTH AT ONCE
+ABILITY_REPAIR_DESC,体力を満タンにし、{duration}秒のあいだ毎秒 {per_second} 戻す,"FULL HEAL, THEN {per_second} PER SECOND FOR {duration}S"
+ABILITY_BARRIER_DESC,弾を止める壁を {time}秒 立てる。相手の弾を {health} 受けると壊れる,"RAISE A BULLET WALL FOR {time}S. BREAKS AFTER {health} DAMAGE"
+ABILITY_SENTRY_DESC,近くの相手を自動で撃つ砲台を {time}秒 置く。相手の弾を {health} 受けると壊れる,"PLACE AN AUTO TURRET FOR {time}S. BREAKS AFTER {health} DAMAGE"
 CHAR_ABILITIES,{skill_key} {skill}　{ult_key} {ult},{skill_key} {skill}  {ult_key} {ult}
 WEAPON_HANDGUN,ハンドガン,HANDGUN
 WEAPON_SMG,サブマシンガン,SMG
@@ -132,7 +144,14 @@ CHAR_MEDIC_ROLE,闇医者。体力は少なめだが、早く回復する,"STREE
 CHAR_ANDROID,アンドロイド,ANDROID
 CHAR_ANDROID_ROLE,警備ロボ。背が高く頭は小さい。少し遅い,"SECURITY UNIT. TALL, SMALL HEAD, A BIT SLOW"
 CHAR_PICK,キャラクター,CHARACTER
-CHAR_STATS,体力 {health}  速さ {speed}%,HEALTH {health}  SPEED {speed}%
+CHAR_OPEN,紹介,INFO
+CHAR_SCREEN,キャラクターを選ぶ,SELECT CHARACTER
+CHAR_DECIDE,決定,OK
+CHAR_SKILL_COOLDOWN,スキル {seconds}秒ごと,EVERY {seconds}S
+CHAR_ULT_TAG,ULT,ULT
+STAT_HEALTH,体力,HP
+STAT_SPEED,速さ,SPD
+STAT_REGEN,回復,REG
 MAP_PICK,マップ,MAP
 BOTS_PICK,ボット,BOTS
 MAP_ARENA,試験場,TEST ARENA

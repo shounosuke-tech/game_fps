@@ -6,6 +6,7 @@
 [resource]
 script = ExtResource("1")
 name_key = "ABILITY_SCAN"
+description_key = "ABILITY_SCAN_DESC"
 use_sound = ExtResource("sound")
 glow_color = Color(0.941, 0.353, 0.816, 1)
 charge_time = 150.0

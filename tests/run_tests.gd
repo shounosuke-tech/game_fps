@@ -656,7 +656,9 @@ func _test_ballistics() -> void:
 	_check("近くでは威力が落ちない", Ballistics.falloff(smg, smg.falloff_start) == 1.0, Ballistics.falloff(smg, smg.falloff_start))
 	_check("遠いほど威力が落ちる", is_equal_approx(Ballistics.falloff(smg, middle), (1.0 + smg.falloff_min_multiplier) / 2.0) and Ballistics.falloff(smg, 999.0) == smg.falloff_min_multiplier, Ballistics.falloff(smg, middle))
 	var handgun: WeaponSettings = load("res://config/weapons/handgun.tres") as WeaponSettings
-	_check("ハンドガンは遠くても威力が落ちない", Ballistics.falloff(handgun, 90.0) == 1.0, Ballistics.falloff(handgun, 90.0))
+	_check("対戦のハンドガンは、遠いと威力が少し落ちる", is_equal_approx(Ballistics.falloff(handgun, 90.0), handgun.falloff_min_multiplier) and handgun.falloff_min_multiplier >= 0.5, Ballistics.falloff(handgun, 90.0))
+	var solo_handgun: WeaponSettings = load("res://config/weapons/handgun_solo.tres") as WeaponSettings
+	_check("1人用のハンドガンは遠くても威力が落ちない", Ballistics.falloff(solo_handgun, 90.0) == 1.0, Ballistics.falloff(solo_handgun, 90.0))
 	var aim: Vector3 = Vector3(0.3, -0.2, -1.0).normalized()
 	_check("ばらつきが 0 なら、狙った向きへ飛ぶ", Ballistics.spread_direction(aim, 0.0, 5) == aim, "")
 	var widest: float = 0.0
@@ -1692,8 +1694,8 @@ func _test_versus_combat() -> void:
 	_check("撃った人は、自分の体に当たらない", shooter.health == 100 and shooter.weapon.state.ammo == gun.magazine_size - 1, [shooter.health, shooter.weapon.state.ammo])
 	var downs: Array[int] = [0]
 	target.died.connect(func() -> void: downs[0] += 1)
-	await _versus_shoot(shooter, 0.8, 4.0)
-	await _versus_shoot(shooter, 0.8, 4.0)
+	for i: int in ceili(float(100 - head) / gun.damage):
+		await _versus_shoot(shooter, 0.8, 4.0)
 	_check("胴に当てて倒せる", target.health == 0 and downs[0] == 1, target.health)
 	await _versus_shoot(shooter, 0.8, 4.0)
 	_check("倒れた体には弾が当たらず、倒れた知らせも1回だけ", downs[0] == 1 and target.collision_layer == 0, downs[0])
@@ -1984,6 +1986,24 @@ func _test_versus_match() -> void:
 	_check("対戦の選択画面: マップの絵はボタンに重ならず、戻るボタンまで画面に入る", title.map_preview.is_visible_in_tree() and overlaps.is_empty() and screen.encloses(preview_rect) and back != null and screen.encloses(back.get_global_rect()), [overlaps, preview_rect, back.get_global_rect() if back else null])
 	title.character_picker.step(1)
 	_check("対戦の画面でキャラクターを選ぶと、設定に残る", title.character_picker.is_visible_in_tree() and UserSettings.versus_character == 1, UserSettings.versus_character)
+	# 紹介の画面: 回る体の絵と技の説明を出し、決定で選ぶ。戻るなら選び直さない。
+	title.character_picker.open_screen()
+	var picker_screen: CharacterScreen = title.character_picker.screen
+	await _seconds(0.2)
+	var shown: Player = picker_screen.portrait.body() if picker_screen else null
+	_check("紹介の画面を開くと、選んでいるキャラクターの体が映る (他の人の一覧には入らない)", shown != null and shown.character == title.character_picker.characters[1] and not shown.is_in_group("versus_players") and not shown.is_in_group("player"), shown)
+	_check("紹介の画面に、スキルと ULT の説明が出る", not picker_screen._skill_text.text.is_empty() and not picker_screen._ult_text.text.is_empty() and picker_screen._skill_text.text != picker_screen.characters[1].skill.description_key, picker_screen._skill_text.text)
+	picker_screen.step(1)
+	picker_screen.back_button.pressed.emit()
+	await process_frame
+	_check("戻るで閉じると、選び直さない", not is_instance_valid(picker_screen) and UserSettings.versus_character == 1, UserSettings.versus_character)
+	title.character_picker.open_screen()
+	picker_screen = title.character_picker.screen
+	picker_screen.show_index(4)
+	picker_screen.decide_button.pressed.emit()
+	await process_frame
+	_check("決定で閉じると、そのキャラクターを選ぶ", not is_instance_valid(picker_screen) and UserSettings.versus_character == 4 and title.character_picker.index == 4, UserSettings.versus_character)
+	title.character_picker.select(1)
 	# 以下は試験場の配置 (銃の名前や位置) を使う。
 	UserSettings.set_versus_map(_map_index("MAP_ARENA"))
 	title.bots_button.pressed.emit()
@@ -2077,6 +2097,8 @@ func _test_versus_match() -> void:
 		if other != me:
 			other.global_position = Vector3(0, -50, 0)
 			other.simulate = false
+	for placed: Node in current_scene.find_children("*", "AbilityDeployable", true, false):
+		placed.queue_free()
 	me.take_damage(60, bot)
 	await _seconds(main.settings.regen_delay - 0.5)
 	_check("撃たれてしばらくは、体力が戻らない", me.health == me.max_health - 60, me.health)
@@ -2343,6 +2365,9 @@ func _test_net_match() -> void:
 	await _seconds(0.4)
 	var shown_turret: AbilityTurret = client._deployables.get(0) as AbilityTurret
 	_check("技: 部屋で置いた砲台は、参加者の画面にも出る (当たりは部屋が決める)", host._deployables.size() == 1 and (host._deployables[0] as AbilityDeployable).authority and shown_turret != null and not shown_turret.authority, [host._deployables.size(), client._deployables.size()])
+	(host._deployables[0] as AbilityDeployable).take_damage(sentry.deploy_health, null)
+	await _seconds(0.3)
+	_check("技: 部屋で壊れた砲台は、参加者の画面からも消える", host._deployables.is_empty() and client._deployables.is_empty(), [host._deployables.size(), client._deployables.size()])
 
 	# 床の銃は部屋が拾う判定をし、拾った銃は参加者の手にも届く。
 	var smg_host: GunPickup = host.find_child("SmgNorth", true, false) as GunPickup
@@ -2949,6 +2974,14 @@ func _test_ability_state() -> void:
 	var dash: AbilitySettings = load("res://config/abilities/runner_dash.tres") as AbilitySettings
 	var overdrive: AbilitySettings = load("res://config/abilities/runner_overdrive.tres") as AbilitySettings
 	var state: AbilityState = AbilityState.new(dash, overdrive)
+	var described: String = dash.description()
+	_check("技の説明文に、その技の数値が入る", described.contains(AbilitySettings.number_text(dash.dash_distance)) and not described.contains("{"), described)
+	var missing: Array[String] = []
+	for file: String in DirAccess.get_files_at("res://config/abilities"):
+		var ability: AbilitySettings = load("res://config/abilities/" + file.trim_suffix(".remap")) as AbilitySettings
+		if ability and (ability.description_key.is_empty() or ability.description() == ability.description_key or ability.description().contains("{")):
+			missing.append(file)
+	_check("どの技にも説明文がある", missing.is_empty(), missing)
 	var first: bool = state.use(AbilityState.Slot.SKILL) == dash
 	var blocked: bool = state.use(AbilityState.Slot.SKILL) == null
 	state.advance(dash.cooldown + 0.01, true)
@@ -3072,6 +3105,12 @@ func _test_abilities() -> void:
 	var blade: AbilitySettings = viper.abilities.ult
 	var punch: int = roundi(viper.weapon.fist_settings.punch_damage * blade.melee_damage_multiplier)
 	_check("技: 抜刀で素手になり、2m 先まで強く斬れる", holstered and dummy.health == dummy.max_health - punch, [holstered, dummy.health, punch])
+	var blade_sprite: Sprite2D = viper.weapon._sprite
+	_check("技: 抜刀の間は、手元に刀の絵が出る", blade_sprite.texture == blade.blade_view and blade.blade_view != null and blade_sprite.hframes == Weapon.BLADE_FRAMES, blade_sprite.texture)
+	await _seconds(0.25)
+	viper.input.shoot_pressed = true
+	await _seconds(0.08)
+	_check("技: 刀を振る間は、振る絵に切り替わる", blade_sprite.frame >= 1, blade_sprite.frame)
 	for node: Node in [viper, dummy]:
 		node.queue_free()
 
@@ -3087,7 +3126,15 @@ func _test_abilities() -> void:
 	await physics_frame
 	var through: Dictionary = android.weapon.cast(android.eye_position(), android.eye_position() + Vector3.FORWARD * 5.0, Player.WORLD_MASK)
 	_check("技: 防壁は前に立ち、弾を止める", not through.is_empty() and absf(through["position"].z - (android.global_position.z - 1.5 + 0.15)) < 0.05, through.get("position"))
-	wall.queue_free()
+	var solid: DeployableSolid = through["collider"] as DeployableSolid
+	_check("技: 置いた人の弾では、防壁の体力は減らない", solid != null and not solid.take_damage(500, android) and wall.health == wall.settings.deploy_health and wall.health > 0, wall.health)
+	enemy.yaw = PI
+	await _versus_shoot(enemy, 1.6, 6.0)
+	var shot_damage: int = enemy.weapon.settings.damage
+	_check("技: 相手の弾で、防壁の体力が減る", wall.health == wall.settings.deploy_health - shot_damage, [wall.health, shot_damage])
+	_check("技: 体力がなくなると、防壁は壊れて消える", solid.take_damage(wall.health, enemy), wall.health)
+	await physics_frame
+	_check("技: 壊れた防壁は消える", not is_instance_valid(wall), is_instance_valid(wall))
 	var turret: AbilityTurret = AbilityTurret.new()
 	turret.setup(AbilityDeployable.place_in_front(android, 1.2), android, android_user.state.ult, 1, true)
 	root.add_child(turret)

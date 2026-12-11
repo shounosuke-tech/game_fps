@@ -1,6 +1,6 @@
 class_name AbilityWall
 extends AbilityDeployable
-## 対戦の技で立てる壁。弾と人を止め、決めた時間で消える。壊れない。
+## 対戦の技で立てる壁。弾と人を止め、決めた時間で消える。相手の弾で壊れる。
 ## 金属の枠に、光る板をはめた見た目。
 
 const FRAME_WIDTH: float = 0.12

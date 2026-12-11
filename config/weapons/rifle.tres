@@ -26,7 +26,7 @@ mag_out_sound = ExtResource("mag_out")
 mag_in_sound = ExtResource("mag_in")
 rack_sound = ExtResource("rack")
 
-damage = 30
+damage = 27
 weak_point_multiplier = 1.5
 shots_per_second = 10.0
 automatic = true

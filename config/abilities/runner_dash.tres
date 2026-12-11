@@ -6,6 +6,7 @@
 [resource]
 script = ExtResource("1")
 name_key = "ABILITY_DASH"
+description_key = "ABILITY_DASH_DESC"
 use_sound = ExtResource("sound")
 cooldown = 6.0
 dash_distance = 6.0

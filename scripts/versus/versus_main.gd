@@ -708,6 +708,8 @@ func _spawn_deployable(id: int, slot: int, ability_slot: int, at: Transform3D) -
 			return
 	thing.name = "Deployable%d" % id
 	thing.setup(at, players[slot], ability, id, mode != Mode.CLIENT)
+	if mode == Mode.HOST:
+		thing.broken.connect(func() -> void: session.send(0, "deploy_gone", id))
 	thing.tree_exited.connect(func() -> void:
 		if _deployables.get(id) == thing:
 			_deployables.erase(id)
@@ -1136,6 +1138,10 @@ func _on_message(from: int, kind: String, data: Variant) -> void:
 		"deploy":
 			var spot: Transform3D = Transform3D(Basis(Vector3.UP, float(data[4])), data[3])
 			_spawn_deployable(int(data[0]), int(data[1]), int(data[2]), spot)
+		"deploy_gone":
+			var gone: AbilityDeployable = _deployables.get(int(data))
+			if is_instance_valid(gone):
+				gone.break_apart()
 		"turret":
 			var turret: AbilityTurret = _deployables.get(int(data[0])) as AbilityTurret
 			if is_instance_valid(turret):

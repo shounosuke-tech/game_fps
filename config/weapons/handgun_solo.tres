@@ -1,0 +1,50 @@
+[gd_resource type="Resource" script_class="WeaponSettings" format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon/weapon_settings.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/handgun_view.png" id="view"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/handgun_ads.png" id="ads"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/handgun_world.png" id="world"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/casing_brass.png" id="casing"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/shoot_handgun.wav" id="shoot"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/mag_out.wav" id="mag_out"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/mag_in.wav" id="mag_in"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/rack_pistol.wav" id="rack"]
+
+[resource]
+script = ExtResource("1")
+name_key = "WEAPON_HANDGUN"
+view_texture = ExtResource("view")
+view_frames = 5
+ads_texture = ExtResource("ads")
+muzzle_point = Vector2(172, 106)
+ads_muzzle_point = Vector2(160, 97)
+eject_point = Vector2(200, 111)
+casing_texture = ExtResource("casing")
+slide_lock = true
+world_texture = ExtResource("world")
+shoot_sound = ExtResource("shoot")
+mag_out_sound = ExtResource("mag_out")
+mag_in_sound = ExtResource("mag_in")
+rack_sound = ExtResource("rack")
+
+damage = 34
+weak_point_multiplier = 1.5
+shots_per_second = 5.0
+magazine_size = 7
+start_reserve = 28
+max_reserve = 56
+reload_time = 1.4
+empty_reload_extra = 0.3
+max_range = 100.0
+fire_buffer_time = 0.12
+pickup_ammo = 14
+draw_time = 0.3
+recoil_angle = 2.5
+recoil_climb = 0.3
+recoil_side = 0.4
+recoil_side_bias = 0.0
+recoil_recovery_time = 0.07
+gun_kick = 14.0
+ads_zoom = 1.5
+ads_time = 0.12
+ads_recoil_multiplier = 0.5

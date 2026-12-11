@@ -1,11 +1,13 @@
 [gd_resource type="Resource" script_class="AbilitySettings" format=3]
 
 [ext_resource type="Script" path="res://scripts/ability/ability_settings.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/blade_view.png" id="blade_view"]
 [ext_resource type="AudioStream" path="res://assets/sounds/abilities/ult.wav" id="sound"]
 
 [resource]
 script = ExtResource("1")
 name_key = "ABILITY_BLADE"
+description_key = "ABILITY_BLADE_DESC"
 use_sound = ExtResource("sound")
 glow_color = Color(0.949, 0.757, 0.306, 1)
 charge_time = 150.0
@@ -15,4 +17,5 @@ speed_multiplier = 1.2
 blade = true
 melee_damage_multiplier = 2.5
 melee_range_multiplier = 1.5
+blade_view = ExtResource("blade_view")
 bot_use = 1

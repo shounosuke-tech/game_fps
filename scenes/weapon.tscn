@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/weapon/weapon.gd" id="1"]
-[ext_resource type="Resource" path="res://config/weapons/handgun.tres" id="2"]
+[ext_resource type="Resource" path="res://config/weapons/handgun_solo.tres" id="2"]
 [ext_resource type="Resource" path="res://config/fist_settings.tres" id="fists"]
 [ext_resource type="Texture2D" path="res://assets/sprites/placeholder_flash.png" id="4"]
 [ext_resource type="AudioStream" path="res://assets/sounds/placeholder_shoot.wav" id="s_shoot"]

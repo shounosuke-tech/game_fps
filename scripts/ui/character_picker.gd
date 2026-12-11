@@ -1,23 +1,24 @@
 class_name CharacterPicker
 extends VBoxContainer
-## 対戦のキャラクターを選ぶ欄。「＜ 名前 ＞」で切り替え、説明、体力と速さ、スキルと ULT の名前を出す。
+## 対戦のキャラクターを選ぶ欄。「＜ 名前 ＞」で切り替え、スキルと ULT の名前を出す。
+## 「紹介」で、紹介の絵と技の説明のある選ぶ画面 (CharacterScreen) を開く。
 ## 選んだ番号は設定 (UserSettings.versus_character) に保存する。タイトルの対戦メニューと、通信の待合室で使う。
 
 ## 選び直したとき
 signal changed(index: int)
 
-const CREAM: Color = Color("f4f0e0")
 const YELLOW: Color = Color("f2c14e")
 const DIM: Color = Color("7a70a0")
-const NAME_WIDTH: int = 110
+const NAME_WIDTH: int = 96
 
 var characters: Array[CharacterSettings] = []
 var index: int = 0
 var previous_button: Button
 var next_button: Button
+## 選ぶ画面を開くボタンと、開いている画面
+var open_button: Button
+var screen: CharacterScreen
 var _name_label: Label
-var _role_label: Label
-var _stats_label: Label
 var _abilities_label: Label
 
 
@@ -44,8 +45,10 @@ func _init() -> void:
 	next_button.text = ">"
 	next_button.pressed.connect(step.bind(1))
 	row.add_child(next_button)
-	_role_label = _line(CREAM)
-	_stats_label = _line(DIM)
+	open_button = Button.new()
+	open_button.text = "CHAR_OPEN"
+	open_button.pressed.connect(open_screen)
+	row.add_child(open_button)
 	_abilities_label = _line(YELLOW)
 
 
@@ -60,10 +63,33 @@ func setup(list: Array[CharacterSettings]) -> void:
 func step(amount: int) -> void:
 	if characters.is_empty():
 		return
-	index = posmod(index + amount, characters.size())
+	select(posmod(index + amount, characters.size()))
+
+
+## i 番目のキャラクターに決める。
+func select(i: int) -> void:
+	index = i
 	UserSettings.set_versus_character(index)
 	_refresh()
 	changed.emit(index)
+
+
+## 紹介の絵と技の説明のある、選ぶ画面を開く。閉じたら「紹介」に戻る。
+func open_screen() -> void:
+	if characters.is_empty() or is_instance_valid(screen):
+		return
+	screen = CharacterScreen.new(characters, index)
+	screen.chosen.connect(select)
+	screen.closed.connect(func() -> void:
+		if is_instance_valid(open_button) and open_button.is_visible_in_tree():
+			open_button.grab_focus.call_deferred()
+	)
+	get_tree().root.add_child(screen)
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(screen):
+		screen.queue_free()
 
 
 func _line(color: Color) -> Label:
@@ -80,11 +106,6 @@ func _refresh() -> void:
 		return
 	var character: CharacterSettings = characters[index]
 	_name_label.text = character.name_key
-	_role_label.text = tr(character.role_key)
-	_stats_label.text = tr("CHAR_STATS").format({
-		"health": character.max_health,
-		"speed": roundi(character.speed_multiplier * 100.0),
-	})
 	_abilities_label.visible = character.skill != null and character.ult != null
 	if _abilities_label.visible:
 		_abilities_label.text = tr("CHAR_ABILITIES").format({

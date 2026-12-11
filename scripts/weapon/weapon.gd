@@ -37,6 +37,9 @@ const FRAME_RELOAD_IN: int = 4
 const FIST_IDLE: int = 0
 const FIST_PUNCH: int = 1
 const FIST_KICK: int = 2
+## 刀 (技「抜刀」) の手元の絵の枚数と、振る間に絵を切り替える進み具合 (振りかぶり → 振り抜く途中 → 振り抜いた後)
+const BLADE_FRAMES: int = 4
+const BLADE_SWING_STEPS: Array[float] = [0.3, 0.65]
 ## 撃った瞬間の絵 (遊底が下がった所) を見せる時間 (秒)
 const FIRE_FRAME_TIME: float = 0.06
 ## 殴った、蹴った絵を見せる時間 (秒)
@@ -229,12 +232,32 @@ func _process(delta: float) -> void:
 		_pose_full(drop)
 
 
-## 素手の絵。殴った、蹴った直後は、その絵にする。
+## 素手の絵。殴った、蹴った直後は、その絵にする。技「抜刀」の間は刀の絵にし、振る間は進み具合で絵を切り替える。
 func _pose_fists(drop: float) -> void:
+	var blade: Texture2D = _blade_view()
+	var wanted: Texture2D = blade if blade else fist_settings.view_texture
+	if _sprite.texture != wanted:
+		_set_view(wanted, BLADE_FRAMES if blade else 3)
+	if blade:
+		_sprite.frame = FIST_IDLE
+		if _melee_frame_left > 0.0:
+			var progress: float = 1.0 - _melee_frame_left / MELEE_FRAME_TIME
+			_sprite.frame = 1
+			for step: float in BLADE_SWING_STEPS:
+				if progress >= step:
+					_sprite.frame += 1
+		_gun.position = Vector2(0.0, drop).round()
+		return
 	_sprite.frame = FIST_IDLE
 	if _melee_frame_left > 0.0:
 		_sprite.frame = FIST_KICK if last_melee == Melee.KICK else FIST_PUNCH
 	_gun.position = Vector2(0.0, drop - _jab).round()
+
+
+## 技「抜刀」が効いている間の、手元の刀の絵。効いていなければ null。
+func _blade_view() -> Texture2D:
+	var blade: AbilitySettings = _player.abilities.blade() if _player.abilities else null
+	return blade.blade_view if blade else null
 
 
 ## 画面全体の絵を並べた銃。撃つ、ポンプやボルト、リロードの場面に合わせて絵を選ぶ。
@@ -355,7 +378,8 @@ func _show_current() -> void:
 	_fire_frame_left = 0.0
 	_cycle_show_left = 0.0
 	if holstered:
-		_set_view(fist_settings.view_texture, 3)
+		var blade: Texture2D = _blade_view()
+		_set_view(blade if blade else fist_settings.view_texture, BLADE_FRAMES if blade else 3)
 		return
 	_set_view(settings.view_texture, settings.view_frames)
 	_ads_sprite.texture = settings.ads_texture
@@ -470,7 +494,8 @@ func _fire() -> void:
 			var hit: Dictionary = segment["hit"]
 			if hit.is_empty():
 				continue
-			touched = true
+			# 部屋が決める置いた物への当たりは、部屋の知らせで音を出す (ここでは壁の音を出さない)。
+			touched = touched or not _host_decides(hit["collider"])
 			var result: Array[bool] = _land(hit, segment["distance"])
 			damaged = damaged or result[0]
 			downed = downed or result[1]
@@ -569,8 +594,10 @@ func _feedback(damaged: bool, downed: bool, weak: bool) -> void:
 func _land(hit: Dictionary, distance: float) -> Array[bool]:
 	var collider: Object = hit["collider"]
 	# 生き返った直後で守られている相手は、壁と同じ扱いにする (当たった印を出さない)。
-	var damaged: bool = collider.has_method("take_damage") and not _is_protected(collider)
+	var damaged: bool = _can_damage(collider)
 	var downed: bool = false
+	if collider is DeployableSolid and not damaged:
+		(collider as DeployableSolid).show_hit(_player)
 	var hitbox: Hitbox = collider as Hitbox
 	var weak: bool = hitbox != null and hitbox.is_weak_point
 	if damaged:
@@ -581,7 +608,7 @@ func _land(hit: Dictionary, distance: float) -> Array[bool]:
 			)
 		downed = collider.call("take_damage", maxi(roundi(settings.damage * multiplier), 1), _player)
 	var own: bool = _player_of(collider) == _player
-	if downed and not own:
+	if downed and not own and not (collider is DeployableSolid):
 		_player.heal(Skill.kill_heal(_player.skill, _player.skill_settings))
 	var impact: Impact = IMPACT_SCENE.instantiate() as Impact
 	add_child(impact)
@@ -635,14 +662,17 @@ func _swing(melee: Melee) -> void:
 	if hit.is_empty():
 		return
 	var collider: Object = hit["collider"]
-	if not collider.has_method("take_damage") or _is_protected(collider):
-		_feedback(false, false, false)
+	if not _can_damage(collider):
+		if collider is DeployableSolid:
+			(collider as DeployableSolid).show_hit(_player)
+		if not _host_decides(collider):
+			_feedback(false, false, false)
 		return
 	var damage: int = fist_settings.kick_damage if kick else fist_settings.punch_damage
 	if blade:
 		damage = roundi(damage * blade.melee_damage_multiplier)
 	var downed: bool = collider.call("take_damage", damage, _player)
-	if downed:
+	if downed and not (collider is DeployableSolid):
 		_player.heal(Skill.kill_heal(_player.skill, _player.skill_settings))
 	var target: Player = _player_of(collider)
 	if kick and target and not downed:
@@ -651,6 +681,21 @@ func _swing(melee: Melee) -> void:
 		target.push(push)
 		pushed.emit(target, push)
 	_feedback(true, downed, false)
+
+
+## 弾や素手で体力を減らせる物なら true。守られている人と、置いた人の物や壊れない物は減らない。
+func _can_damage(collider: Object) -> bool:
+	if not collider.has_method("take_damage") or _is_protected(collider):
+		return false
+	if collider is DeployableSolid:
+		return (collider as DeployableSolid).accepts_damage_from(_player)
+	return true
+
+
+## 参加者の画面で、部屋が当たりを決める置いた物なら true。
+func _host_decides(collider: Object) -> bool:
+	var solid: DeployableSolid = collider as DeployableSolid
+	return solid != null and is_instance_valid(solid.deployable) and not solid.deployable.authority and solid.deployable.breakable_by(_player)
 
 
 ## 当たった物が人の体 (当たり判定を含む) なら、その人。

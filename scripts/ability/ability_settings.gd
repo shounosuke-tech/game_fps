@@ -22,6 +22,8 @@ enum BotUse {
 
 ## 画面に出す名前の翻訳キー
 @export var name_key: String = ""
+## 技の説明文の翻訳キー (キャラクターを選ぶ画面に出す)
+@export var description_key: String = ""
 ## 使ったときの音
 @export var use_sound: AudioStream
 ## 効いている間、他の人から見える体の光の色 (効果のある技だけ)
@@ -72,6 +74,8 @@ enum BotUse {
 ## 素手の威力と届く距離に掛ける倍率 (blade のとき)
 @export_range(1.0, 5.0, 0.05) var melee_damage_multiplier: float = 1.0
 @export_range(1.0, 3.0, 0.05) var melee_range_multiplier: float = 1.0
+## 手元に見える刀の絵 (blade のとき)。320x180 を横に4枚 (構え、振りかぶり、振り抜く途中、振り抜いた後)。tools/generate_blade.gd で作る
+@export var blade_view: Texture2D
 
 @export_group("置く物")
 @export var deploy: Deploy = Deploy.NONE
@@ -80,6 +84,10 @@ enum BotUse {
 ## 置く場所の、自分からの前の距離 (m)
 @export_range(0.5, 5.0, 0.1) var deploy_distance: float = 1.5
 ## 壁の幅、高さ、厚さ (m)
+## 置いた物の体力。相手の弾や素手で減り、0 で壊れる。0 なら壊れない
+@export_range(0, 2000) var deploy_health: int = 0
+## 置いた物が壊れたときの音
+@export var break_sound: AudioStream
 @export var wall_size: Vector3 = Vector3(2.4, 2.2, 0.3)
 ## 砲台: 狙える距離 (m)、1秒に撃つ数、1発の威力、弾の散らばり (度)
 @export_range(1.0, 60.0, 1.0) var turret_range: float = 25.0
@@ -104,3 +112,29 @@ func dashes() -> bool:
 ## 効果が続く技なら true。
 func lasts() -> bool:
 	return duration > 0.0
+
+
+## 画面に出す説明文。説明文の {time} などに、この技の数値を入れる。
+func description() -> String:
+	if description_key.is_empty():
+		return ""
+	return tr(description_key).format({
+		"distance": number_text(dash_distance),
+		"damage": hit_damage,
+		"duration": number_text(duration),
+		"speed_up": roundi((speed_multiplier - 1.0) * 100.0),
+		"reload": roundi(reload_time_multiplier * 100.0),
+		"guard": roundi((1.0 - damage_taken_multiplier) * 100.0),
+		"radius": number_text(reveal_radius),
+		"melee": number_text(melee_damage_multiplier),
+		"reach": number_text(melee_range_multiplier),
+		"heal": heal_amount,
+		"per_second": number_text(heal_per_second),
+		"time": number_text(deploy_time),
+		"health": deploy_health,
+	})
+
+
+## 小数点以下が 0 なら整数で、それ以外は小数1桁で書く。
+static func number_text(value: float) -> String:
+	return str(roundi(value)) if is_equal_approx(value, roundf(value)) else "%.1f" % value

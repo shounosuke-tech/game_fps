@@ -12,6 +12,18 @@ var settings: AbilitySettings
 var time_left: float = 0.0
 ## 体力やダメージを決める側なら true (部屋と通信なし)
 var authority: bool = true
+## 残りの体力 (deploy_health が 0 なら壊れない)
+var health: int = 0
+
+## 壊れた (部屋と通信なしだけ。参加者にも消させるため)
+signal broken
+
+## 当たって光る時間 (秒)
+const HIT_FLASH_TIME: float = 0.1
+const HIT_FLASH_COLOR: Color = Color("f4f4f4")
+
+var _materials: Array[ShaderMaterial] = []
+var _flash_left: float = 0.0
 
 
 func setup(at: Transform3D, by: Player, ability: AbilitySettings, deploy_id: int, is_authority: bool) -> void:
@@ -21,12 +33,65 @@ func setup(at: Transform3D, by: Player, ability: AbilitySettings, deploy_id: int
 	id = deploy_id
 	authority = is_authority
 	time_left = ability.deploy_time
+	health = ability.deploy_health
 
 
 func _physics_process(delta: float) -> void:
 	time_left -= delta
 	if time_left <= 0.0:
 		queue_free()
+	if _flash_left > 0.0:
+		_flash_left -= delta
+		_set_flash(1.0 if _flash_left > 0.0 else 0.0)
+
+
+## source の弾で壊れ得るなら true。置いた人の弾と、壊れない物では false。
+func breakable_by(source: Node) -> bool:
+	return health > 0 and settings.deploy_health > 0 and source != owner_player
+
+
+## source の弾で体力が減るなら true (決める側だけ)。
+func accepts_damage_from(source: Node) -> bool:
+	return authority and breakable_by(source)
+
+
+## 弾や素手が当たった。体力を減らし、0 になったら壊れる。壊れたら true。
+func take_damage(amount: int, source: Node = null) -> bool:
+	if not accepts_damage_from(source):
+		return false
+	show_hit()
+	health = maxi(health - amount, 0)
+	if health > 0:
+		return false
+	break_apart()
+	broken.emit()
+	return true
+
+
+## 当たって一瞬光る。
+func show_hit() -> void:
+	_flash_left = HIT_FLASH_TIME
+	_set_flash(1.0)
+
+
+## 壊れる音を鳴らして消える (音は置いた場所に残す)。
+func break_apart() -> void:
+	if settings.break_sound and get_parent():
+		var sound: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
+		sound.bus = &"SFX"
+		sound.unit_size = 8.0
+		sound.stream = settings.break_sound
+		sound.position = global_position + Vector3.UP
+		sound.finished.connect(sound.queue_free)
+		get_parent().add_child(sound)
+		sound.play()
+	queue_free()
+
+
+func _set_flash(amount: float) -> void:
+	for material: ShaderMaterial in _materials:
+		material.set_shader_parameter("flash_color", HIT_FLASH_COLOR)
+		material.set_shader_parameter("flash", amount)
 
 
 ## 置く場所。player の足元から、向いている向きへ distance (m) 前。向きは player と同じ。
@@ -50,7 +115,9 @@ func _part(parent: Node3D, ramp: String, at: Vector3, size: Vector3, cylinder: b
 		var box: BoxMesh = BoxMesh.new()
 		box.size = size
 		mesh = box
-	mesh.material = ToonPalette.make_material(ramp)
+	var material: ShaderMaterial = ToonPalette.make_material(ramp)
+	_materials.append(material)
+	mesh.material = material
 	var instance: MeshInstance3D = MeshInstance3D.new()
 	instance.mesh = mesh
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -61,7 +128,8 @@ func _part(parent: Node3D, ramp: String, at: Vector3, size: Vector3, cylinder: b
 
 ## 弾と人を止める当たり (壁と同じ層)。
 func _solid(size: Vector3, at: Vector3, cylinder: bool = false) -> StaticBody3D:
-	var body: StaticBody3D = StaticBody3D.new()
+	var body: DeployableSolid = DeployableSolid.new()
+	body.deployable = self
 	body.collision_layer = Player.WORLD_MASK
 	body.collision_mask = 0
 	var shape: CollisionShape3D = CollisionShape3D.new()
