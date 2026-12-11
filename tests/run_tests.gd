@@ -667,6 +667,10 @@ func _test_ballistics() -> void:
 		hip_spreads.append((load("res://config/weapons/%s.tres" % gun_name) as WeaponSettings).hip_spread)
 	_check("腰だめでは、どの銃も弾が散り、アサルトライフルは特に広い", hip_spreads.min() >= 1.0 and rifle_gun.hip_spread > hip_spreads.max(), [hip_spreads, rifle_gun.hip_spread])
 	_check("のぞき込みの途中は、散る角度が徐々に狭まる", Weapon.spread_at(rifle_gun, 0.0) == rifle_gun.hip_spread and is_equal_approx(Weapon.spread_at(rifle_gun, 0.5), (rifle_gun.hip_spread + rifle_gun.ads_spread) / 2.0) and is_equal_approx(Weapon.spread_at(rifle_gun, 1.0), rifle_gun.ads_spread), Weapon.spread_at(rifle_gun, 0.5))
+	var lmg: WeaponSettings = load("res://config/weapons/lmg.tres") as WeaponSettings
+	_check("軽機関銃: 弾倉が大きく、腰だめはアサルトライフルより広く散り、リロードとのぞいた時の歩きが遅い", lmg.magazine_size > rifle_gun.magazine_size and lmg.hip_spread > rifle_gun.hip_spread and lmg.reload_time > rifle_gun.reload_time and lmg.ads_move_multiplier < 1.0, [lmg.magazine_size, lmg.hip_spread])
+	var cutter_gun: WeaponSettings = load("res://config/weapons/cutter.tres") as WeaponSettings
+	_check("スピンカッター: 中くらいの距離まで届き、遠いほど威力が落ちる", cutter_gun.max_range >= 12.0 and Ballistics.falloff(cutter_gun, cutter_gun.max_range) < 1.0 and Ballistics.falloff(cutter_gun, 3.0) == 1.0, cutter_gun.max_range)
 	var widest: float = 0.0
 	var different: bool = false
 	for shot: int in 200:
@@ -2583,6 +2587,8 @@ func _test_versus_maps() -> void:
 		for gun: GunPickup in main._guns.values():
 			guns_ok = guns_ok and map.is_ancestor_of(gun)
 		_check("%s: 復活地点は16か所、床の銃はそのマップのもの" % info.name_key, spawns == 16 and guns_ok, [spawns, main._guns.size()])
+		var has_lmg: bool = main._guns.values().any(func(gun: GunPickup) -> bool: return gun.gun.name_key == "WEAPON_LMG")
+		_check("%s: 軽機関銃が置いてある" % info.name_key, has_lmg, main._guns.size())
 		var layout: MapLayout = main._hud.minimap.layout
 		var on_floor: bool = layout != null
 		var wrong: Array = []

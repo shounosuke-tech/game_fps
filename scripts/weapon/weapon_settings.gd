@@ -44,7 +44,7 @@ extends Resource
 ## 1秒間に撃てる最大の数
 @export_range(0.5, 20.0, 0.1) var shots_per_second: float = 4.0
 ## 装弾数
-@export_range(1, 60) var magazine_size: int = 8
+@export_range(1, 200) var magazine_size: int = 8
 ## 銃を手に入れたときの予備の弾の数
 @export_range(0, 999) var start_reserve: int = 16
 ## 予備の弾を持てる最大の数

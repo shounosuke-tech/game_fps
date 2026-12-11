@@ -4,12 +4,12 @@ extends SceneTree
 ## 実行: GODOT --headless --path . -s tools/generate_guns.gd
 ##
 ## 作る物 (assets/sprites/guns/):
-## - {銃}_view.png: 手元の絵。320x180 を横に5枚 (構え、撃った瞬間、ポンプやボルト、リロードで弾倉を抜いた所、弾倉を入れる所)
+## - {銃}_view.png: 手元の絵 (銃は handgun、smg、rifle、shotgun、sniper、laser、ricochet、cutter、lmg)。320x180 を横に5枚 (構え、撃った瞬間、ポンプやボルト、リロードで弾倉を抜いた所、弾倉を入れる所)
 ## - {銃}_ads.png: のぞき込んだ絵。320x180 を1枚
 ## - {銃}_world.png: 床に置かれた横向きの絵
 ## - fists_view.png: 素手。320x180 を横に3枚 (構え、殴る、蹴る)
 ## - casing_brass.png、casing_shell.png: 薬莢 (回る4枚)
-## 音 (assets/sounds/guns/): 発射音5種、ポンプ、ボルト、弾倉を抜く・入れる、遊底やレバーを引く、1発込める、殴る、蹴る
+## 音 (assets/sounds/guns/): 発射音9種、ポンプ、ボルト、弾倉を抜く・入れる、遊底やレバーを引く、1発込める、殴る、蹴る
 ## 銃口と排莢口の画面での位置を表示するので、config/weapons/*.tres に写す。
 
 const GunModel = preload("res://tools/gun_model.gd")
@@ -27,8 +27,11 @@ const NEAR: float = 0.09
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(DIR)
-	for gun: String in ["handgun", "smg", "rifle", "shotgun", "sniper", "laser", "ricochet", "cutter"]:
-		_make_gun(gun)
+	# 実行の後ろに銃の名前を付けると (-- lmg など)、その銃の絵だけを作る (音はいつも全部作る)。
+	var only: PackedStringArray = OS.get_cmdline_user_args()
+	for gun: String in ["handgun", "smg", "rifle", "shotgun", "sniper", "laser", "ricochet", "cutter", "lmg"]:
+		if only.is_empty() or gun in only:
+			_make_gun(gun)
 	_make_fists()
 	_make_casings()
 	_make_sounds()
@@ -58,6 +61,8 @@ func _hip(gun: String) -> Array:
 			return [Vector3(0.105, -0.135, -0.28), Vector3(7, 2, -7)]
 		"cutter":
 			return [Vector3(0.11, -0.13, -0.29), Vector3(7, 2, -7)]
+		"lmg":
+			return [Vector3(0.12, -0.15, -0.33), Vector3(6, 2, -7)]
 	return []
 
 
@@ -86,6 +91,8 @@ func _ads(gun: String) -> Array:
 			return [0.092, 0.12]
 		"cutter":
 			return [0.092, 0.12]
+		"lmg":
+			return [0.093, 0.12]
 	return []
 
 
@@ -108,6 +115,8 @@ func _points(gun: String) -> Array:
 			return [Vector3(0.33, 0.035, 0), Vector3(0.1, 0.07, 0.025)]
 		"cutter":
 			return [Vector3(0.39, -0.05, 0), Vector3(0.1, 0.07, 0.025)]
+		"lmg":
+			return [Vector3(0.67, 0.04, 0), Vector3(0.12, 0.03, 0.025)]
 	return []
 
 
@@ -168,6 +177,8 @@ func _build(gun: String, frame: String, hands: bool) -> GunModel:
 			return _ricochet(frame, hands)
 		"cutter":
 			return _cutter(frame, hands)
+		"lmg":
+			return _lmg(frame, hands)
 	return GunModel.new()
 
 
@@ -330,6 +341,58 @@ func _rifle(frame: String, hands: bool) -> GunModel:
 			_left_hand(m, Vector3(0.16, -0.19, -0.005))
 		elif frame != "reload_out":
 			_left_hand(m, Vector3(0.27, -0.01, -0.005))
+	m.at(Vector3.ZERO)
+	return m
+
+
+## M249 型の軽機関銃。箱の弾倉から弾帯で送る。上に持ち手、銃身の下にたたんだ二脚。
+## 撃つと槓桿が下がる。リロードは箱の弾倉を外して、付け替える。
+func _lmg(frame: String, hands: bool) -> GunModel:
+	var m: GunModel = GunModel.new()
+	# 機関部と、上の給弾口のふた、後ろの照準
+	m.box("black", Vector3(0.06, 0.03, 0), Vector3(0.3, 0.06, 0.042))
+	var cover_up: float = 6.0 if frame.begins_with("reload") else 0.0
+	m.box("metal", Vector3(0.08, 0.068, 0), Vector3(0.18, 0.018, 0.046), Vector3(0, 0, cover_up))
+	m.box("metal", Vector3(-0.005, 0.084, 0), Vector3(0.02, 0.018, 0.02))
+	# 持ち手
+	m.box("black", Vector3(0.26, 0.105, 0), Vector3(0.1, 0.012, 0.014))
+	for x: float in [0.22, 0.3]:
+		m.box("black", Vector3(x, 0.085, 0), Vector3(0.012, 0.03, 0.012))
+	# 被筒、銃身、消炎器、前の照準
+	m.box("metal", Vector3(0.3, 0.035, 0), Vector3(0.18, 0.05, 0.05))
+	m.cylinder("metal", Vector3(0.52, 0.04, 0), 0.26, 0.013)
+	m.cylinder("black", Vector3(0.65, 0.04, 0), 0.04, 0.017)
+	m.box("metal", Vector3(0.6, 0.068, 0), Vector3(0.012, 0.042, 0.012))
+	# たたんだ二脚
+	for side: float in [-1.0, 1.0]:
+		m.box("black", Vector3(0.5, 0.015, side * 0.012), Vector3(0.2, 0.01, 0.008))
+	# 槓桿 (撃つと下がる)
+	var handle: float = 0.05 if frame in ["fire", "cycle"] else 0.0
+	m.box("metal", Vector3(0.2 - handle, 0.03, 0.026), Vector3(0.025, 0.012, 0.014))
+	# 箱の弾倉と、そこから給弾口へ上がる弾帯 (真鍮)
+	if frame != "reload_out":
+		var drop: float = 0.05 if frame == "reload_in" else 0.0
+		m.box("black", Vector3(0.1, -0.06 - drop, -0.012), Vector3(0.11, 0.1, 0.07))
+		m.box("metal", Vector3(0.1, -0.012 - drop, -0.012), Vector3(0.115, 0.008, 0.075))
+		if frame != "reload_in":
+			for i: int in 4:
+				m.box("brass", Vector3(0.065 + i * 0.022, 0.004, -0.03), Vector3(0.012, 0.03, 0.01))
+	# 引き金、銃床
+	m.box("metal", Vector3(-0.02, -0.012, 0), Vector3(0.05, 0.006, 0.014))
+	m.box("black", Vector3(-0.02, -0.003, 0), Vector3(0.005, 0.016, 0.006))
+	m.box("black", Vector3(-0.2, 0.02, 0), Vector3(0.22, 0.06, 0.035))
+	m.box("black", Vector3(-0.28, -0.02, 0), Vector3(0.08, 0.07, 0.035))
+	m.box("metal", Vector3(-0.32, 0.0, 0), Vector3(0.012, 0.1, 0.038))
+	# 握り
+	m.at(Vector3(-0.055, 0, 0), Vector3(0, 0, -20))
+	m.box("black", Vector3(0, -0.045, 0), Vector3(0.03, 0.09, 0.03))
+	if hands:
+		_right_hand(m, 0.09)
+		m.at(Vector3.ZERO)
+		if frame == "reload_in":
+			_left_hand(m, Vector3(0.1, -0.2, -0.01))
+		elif frame != "reload_out":
+			_left_hand(m, Vector3(0.3, -0.01, -0.005))
 	m.at(Vector3.ZERO)
 	return m
 
@@ -737,6 +800,12 @@ func _make_sounds() -> void:
 		[0.0, 0.3, 140.0, 40.0, 0.65, 0.2, 14.0, 1.0],
 		[0.01, 0.9, 0.0, 0.0, 1.0, 0.035, 4.0, 0.6],
 	], [0.18, 0.3])
+	# 軽機関銃: 小銃より太く低い音
+	_mix("shoot_lmg", [
+		[0.0, 0.015, 2200.0, 2200.0, 1.0, 1.0, 150.0, 1.0],
+		[0.0, 0.24, 110.0, 40.0, 0.65, 0.2, 16.0, 1.1],
+		[0.01, 0.5, 0.0, 0.0, 1.0, 0.05, 7.0, 0.5],
+	])
 	# 未来の銃: レーザーは高い音から下がる光線の音、跳ね返る弾は低い音から上がる「ぽん」。熱くなりすぎると、空気が抜ける音
 	_mix("shoot_laser", [
 		[0.0, 0.1, 2600.0, 700.0, 0.08, 0.5, 22.0, 0.8],
@@ -771,6 +840,9 @@ func _make_sounds() -> void:
 	_mix("mag_in", _scrape(0.0, 0.05, 0.25) + _click(0.05, 1800.0, 0.9) + _click(0.08, 2600.0, 0.4))
 	_mix("mag_out_rifle", _click(0.0, 1900.0, 0.7) + _scrape(0.03, 0.12, 0.35))
 	_mix("mag_in_rifle", _scrape(0.0, 0.07, 0.3) + _click(0.07, 1400.0, 1.0) + _click(0.1, 2200.0, 0.4))
+	# 軽機関銃の箱の弾倉: ふたを開けて箱を外す、箱を付けてふたを閉める
+	_mix("mag_out_lmg", _click(0.0, 1700.0, 0.8) + _scrape(0.05, 0.1, 0.3) + _click(0.18, 1300.0, 0.6))
+	_mix("mag_in_lmg", _scrape(0.0, 0.08, 0.3) + _click(0.08, 1300.0, 1.0) + _click(0.2, 1900.0, 1.0))
 	_mix("rack_pistol", _scrape(0.0, 0.04, 0.3) + _click(0.04, 2100.0, 1.0))
 	_mix("rack_rifle", _scrape(0.0, 0.07, 0.35) + _click(0.07, 1500.0, 0.9) + _click(0.15, 1800.0, 1.0))
 	_mix("shell_in", [[0.0, 0.06, 320.0, 200.0, 0.5, 0.3, 50.0, 0.7]] + _click(0.04, 1500.0, 0.6))
