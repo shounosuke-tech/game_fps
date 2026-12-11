@@ -1,8 +1,10 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/main/room_navigation.gd" id="1_n2ejs"]
-[ext_resource type="Texture2D" path="res://assets/textures/placeholder_floor.png" id="2_vqt8a"]
-[ext_resource type="Texture2D" path="res://assets/textures/placeholder_wall.png" id="3_2ih5j"]
+[ext_resource type="Texture2D" path="res://assets/textures/city_floor.png" id="2_vqt8a"]
+[ext_resource type="Texture2D" path="res://assets/textures/city_wall.png" id="3_2ih5j"]
+[ext_resource type="Texture2D" path="res://assets/textures/city_crate.png" id="crate_tex"]
+[ext_resource type="Texture2D" path="res://assets/textures/city_screen.png" id="screen_tex"]
 [ext_resource type="PackedScene" path="res://scenes/gun_pickup.tscn" id="gun_pickup"]
 [ext_resource type="Resource" path="res://config/weapons/smg.tres" id="gun_smg"]
 [ext_resource type="Resource" path="res://config/weapons/rifle.tres" id="gun_rifle"]
@@ -46,12 +48,31 @@ texture_filter = 0
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rt1is"]
 specular_mode = 2
-albedo_color = Color(0.957, 0.941, 0.878, 1)
-albedo_texture = ExtResource("3_2ih5j")
+albedo_texture = ExtResource("crate_tex")
 uv1_scale = Vector3(0.5, 0.5, 0.5)
 uv1_triplanar = true
 uv1_world_triplanar = true
 texture_filter = 0
+
+[sub_resource type="StandardMaterial3D" id="screen"]
+shading_mode = 0
+albedo_texture = ExtResource("screen_tex")
+uv1_triplanar = true
+uv1_world_triplanar = true
+uv1_scale = Vector3(0.5, 0.5, 0.5)
+texture_filter = 0
+
+[sub_resource type="StandardMaterial3D" id="neon_magenta"]
+shading_mode = 0
+albedo_color = Color(0.941, 0.353, 0.816, 1)
+
+[sub_resource type="StandardMaterial3D" id="neon_cyan"]
+shading_mode = 0
+albedo_color = Color(0.247, 0.816, 0.847, 1)
+
+[sub_resource type="StandardMaterial3D" id="neon_yellow"]
+shading_mode = 0
+albedo_color = Color(0.949, 0.757, 0.306, 1)
 
 [node name="Arena01" type="Node3D" unique_id=1802950791]
 
@@ -457,3 +478,85 @@ gun = ExtResource("gun_rifle")
 [node name="SniperEast" parent="Guns" instance=ExtResource("gun_pickup")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 2.4, -5)
 gun = ExtResource("gun_sniper")
+
+[node name="Decor" type="Node3D" parent="."]
+
+[node name="NeonNorth" type="CSGBox3D" parent="Decor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6.5, -23.98)
+size = Vector3(48, 0.08, 0.04)
+material = SubResource("neon_magenta")
+
+[node name="NeonSouth" type="CSGBox3D" parent="Decor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6.5, 23.98)
+size = Vector3(48, 0.08, 0.04)
+material = SubResource("neon_magenta")
+
+[node name="NeonWest" type="CSGBox3D" parent="Decor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -23.98, 6.5, 0)
+size = Vector3(0.04, 0.08, 48)
+material = SubResource("neon_cyan")
+
+[node name="NeonEast" type="CSGBox3D" parent="Decor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23.98, 6.5, 0)
+size = Vector3(0.04, 0.08, 48)
+material = SubResource("neon_cyan")
+
+[node name="ScreenNW" type="CSGBox3D" parent="Decor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 3.6, -23.98)
+size = Vector3(6, 2.5, 0.04)
+material = SubResource("screen")
+
+[node name="ScreenSE" type="CSGBox3D" parent="Decor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 3.6, 23.98)
+size = Vector3(6, 2.5, 0.04)
+material = SubResource("screen")
+
+[node name="ScreenNE" type="CSGBox3D" parent="Decor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23.98, 4.2, -16)
+size = Vector3(0.04, 2.5, 6)
+material = SubResource("screen")
+
+[node name="ScreenSW" type="CSGBox3D" parent="Decor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -23.98, 4.2, 16)
+size = Vector3(0.04, 2.5, 6)
+material = SubResource("screen")
+
+[node name="CenterEdgeWest" type="CSGBox3D" parent="Decor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.52, 1.45, 0)
+size = Vector3(0.04, 0.06, 5)
+material = SubResource("neon_magenta")
+
+[node name="CenterEdgeEast" type="CSGBox3D" parent="Decor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.52, 1.45, 0)
+size = Vector3(0.04, 0.06, 5)
+material = SubResource("neon_magenta")
+
+[node name="BalconyEdgeEast" type="CSGBox3D" parent="Decor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 19.98, 2.35, -2.5)
+size = Vector3(0.04, 0.06, 10)
+material = SubResource("neon_cyan")
+
+[node name="BalconyEdgeWest" type="CSGBox3D" parent="Decor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -19.98, 2.35, 2.5)
+size = Vector3(0.04, 0.06, 10)
+material = SubResource("neon_cyan")
+
+[node name="PillarLight" type="CSGBox3D" parent="Decor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.5, 3.5, 6.12)
+size = Vector3(0.12, 6.8, 0.04)
+material = SubResource("neon_yellow")
+
+[node name="PillarLight2" type="CSGBox3D" parent="Decor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 3.5, -6.12)
+size = Vector3(0.12, 6.8, 0.04)
+material = SubResource("neon_yellow")
+
+[node name="PillarLightNE" type="CSGBox3D" parent="Decor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13, 3.5, -12.23)
+size = Vector3(0.12, 6.8, 0.04)
+material = SubResource("neon_magenta")
+
+[node name="PillarLightSW" type="CSGBox3D" parent="Decor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13, 3.5, 18.23)
+size = Vector3(0.12, 6.8, 0.04)
+material = SubResource("neon_cyan")

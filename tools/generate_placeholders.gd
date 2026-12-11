@@ -18,7 +18,7 @@ func _initialize() -> void:
 	_bullet_and_notice()
 	_pickups()
 	_skills()
-	# 音: 長さ, 開始と終了の周波数, ノイズの割合, 減衰の速さ, 音量
+	# 音: 長さ, 開始と終了の周波数, ノイズの割合, 減衰の速さ, 音量 [, 震えの速さ (Hz、0 でなし), 矩形波の幅 (0.5 で半分)]
 	_sound("shoot", [[0.26, 320.0, 45.0, 0.6, 14.0, 0.9]])
 	_sound("hit", [[0.04, 900.0, 900.0, 0.0, 20.0, 0.6], [0.07, 1350.0, 1350.0, 0.0, 30.0, 0.6]])
 	_sound("headshot", [[0.03, 2100.0, 2100.0, 0.0, 5.0, 0.6], [0.22, 2800.0, 2800.0, 0.0, 14.0, 0.6]])
@@ -27,11 +27,12 @@ func _initialize() -> void:
 	_sound("empty", [[0.03, 1800.0, 1400.0, 0.3, 90.0, 0.5]])
 	_sound("reload_start", [[0.05, 500.0, 250.0, 0.4, 50.0, 0.5]])
 	_sound("reload_end", [[0.05, 300.0, 300.0, 0.3, 50.0, 0.5], [0.07, 600.0, 600.0, 0.2, 45.0, 0.6]])
-	_sound("notice", [[0.06, 520.0, 520.0, 0.0, 6.0, 0.5], [0.12, 1040.0, 1040.0, 0.0, 12.0, 0.5]])
-	_sound("enemy_windup", [[0.4, 110.0, 440.0, 0.1, 0.5, 0.5]])
-	_sound("enemy_shoot", [[0.18, 700.0, 120.0, 0.2, 14.0, 0.6]])
-	_sound("melee_windup", [[0.12, 180.0, 180.0, 0.3, 2.0, 0.6], [0.3, 140.0, 520.0, 0.3, 1.0, 0.6]])
-	_sound("melee_swing", [[0.2, 900.0, 200.0, 0.85, 12.0, 0.8]])
+	# 敵の音 (サイバーパンク): 気付くと電子音2つ、警備兵は充電してから光線、チンピラは機械の腕のうなりと金属音。
+	_sound("notice", [[0.05, 1200.0, 1200.0, 0.0, 4.0, 0.45, 0.0, 0.25], [0.03, 1.0, 1.0, 0.0, 0.0, 0.0], [0.09, 1600.0, 1700.0, 0.0, 8.0, 0.45, 0.0, 0.25]])
+	_sound("enemy_windup", [[0.38, 300.0, 1800.0, 0.05, 0.3, 0.42, 30.0, 0.25]])
+	_sound("enemy_shoot", [[0.14, 1800.0, 200.0, 0.15, 16.0, 0.6, 0.0, 0.25]])
+	_sound("melee_windup", [[0.1, 150.0, 150.0, 0.6, 3.0, 0.5], [0.3, 220.0, 700.0, 0.25, 0.5, 0.55, 45.0, 0.3]])
+	_sound("melee_swing", [[0.16, 600.0, 100.0, 0.8, 10.0, 0.75], [0.08, 2300.0, 2100.0, 0.3, 40.0, 0.55, 0.0, 0.2]])
 	_sound("player_hurt", [[0.22, 190.0, 60.0, 0.35, 9.0, 0.8]])
 	_sound("death", [[0.14, 330.0, 320.0, 0.0, 4.0, 0.6], [0.14, 262.0, 250.0, 0.0, 4.0, 0.6], [0.4, 196.0, 90.0, 0.05, 5.0, 0.6]])
 	_sound("clear", [[0.1, 523.0, 523.0, 0.0, 5.0, 0.5], [0.1, 659.0, 659.0, 0.0, 5.0, 0.5], [0.1, 784.0, 784.0, 0.0, 5.0, 0.5], [0.4, 1047.0, 1047.0, 0.0, 6.0, 0.5]])
@@ -103,9 +104,14 @@ func _sound(file: String, notes: Array) -> void:
 			phase += lerpf(note[1], note[2], sqrt(progress)) / RATE
 			if i % 3 == 0:
 				noise = random.randf_range(-1.0, 1.0)
-			var square: float = 1.0 if fmod(phase, 1.0) < 0.5 else -1.0
+			var duty: float = note[7] if note.size() > 7 else 0.5
+			var square: float = 1.0 if fmod(phase, 1.0) < duty else -1.0
 			var fade: float = exp(-progress * note[0] * note[4]) * minf(1.0, (count - i) / 60.0)
-			var value: float = lerpf(square, noise, note[3]) * fade * note[5]
+			# 震え: 音量を細かく上下させ、機械のうなりにする。
+			var wobble: float = 1.0
+			if note.size() > 6 and note[6] > 0.0:
+				wobble = 0.6 + 0.4 * sin(TAU * note[6] * i / RATE)
+			var value: float = lerpf(square, noise, note[3]) * fade * note[5] * wobble
 			data.resize(data.size() + 2)
 			data.encode_s16(data.size() - 2, int(clampf(value, -1.0, 1.0) * 32767.0))
 	var stream: AudioStreamWAV = AudioStreamWAV.new()
