@@ -124,16 +124,17 @@ func _disc(image: Image, cx: float, cy: float, rx: float, ry: float, fill: Color
 				image.set_pixel(x, y, fill if inner <= 1.0 else DARK)
 
 
-## 回復のラムネ瓶 (青緑) と、射的のコルク弾の箱 (黄)。
+## 回復の注射器 (青緑の薬が入った、押し当てて使う物) と、弾の箱 (黄)。
 func _pickups() -> void:
 	var bottle: Image = Image.create_empty(16, 24, false, Image.FORMAT_RGBA8)
-	_rect(bottle, 6, 0, 4, 3, CREAM)
-	_rect(bottle, 5, 2, 6, 6, TEAL)
-	_rect(bottle, 3, 7, 10, 17, TEAL)
-	_disc(bottle, 8, 6, 2, 2, CREAM)
-	bottle.fill_rect(Rect2i(5, 10, 1, 10), CREAM)
-	bottle.fill_rect(Rect2i(4, 13, 8, 3), CREAM)
-	bottle.fill_rect(Rect2i(5, 14, 6, 1), TEAL)
+	bottle.fill_rect(Rect2i(7, 0, 2, 3), CREAM)
+	_rect(bottle, 4, 2, 8, 4, MID)
+	_rect(bottle, 3, 5, 10, 13, TEAL)
+	bottle.fill_rect(Rect2i(5, 7, 1, 9), CREAM)
+	for y: int in [8, 11, 14]:
+		bottle.fill_rect(Rect2i(8, y, 3, 1), DARK)
+	_rect(bottle, 5, 17, 6, 3, MID)
+	_rect(bottle, 2, 19, 12, 5, SHADE)
 	bottle.save_png("res://assets/sprites/placeholder_health.png")
 	var box: Image = Image.create_empty(24, 16, false, Image.FORMAT_RGBA8)
 	_rect(box, 0, 3, 24, 13, YELLOW)

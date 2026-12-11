@@ -1468,11 +1468,11 @@ func _test_stage_01() -> void:
 	await _walk_to(1.8, -26)
 	# 弾の箱は射的のカウンターの奥にあるので、カウンターの間を通って回り込む。
 	await _walk_to(0, -32.8)
-	_check("弾の箱を拾うと予備の弾が増える", await _walk_to(5, -33) and player.weapon.state.reserve == player.weapon.settings.start_reserve + (stage.get_node("Room2Storage/Ammo1") as ItemPickup).settings.ammo_amount, player.weapon.state.reserve)
+	_check("弾の箱を拾うと予備の弾が増える", await _walk_to(5, -33) and player.weapon.state.reserve == player.weapon.settings.start_reserve + (stage.get_node("Room2Range/Ammo1") as ItemPickup).settings.ammo_amount, player.weapon.state.reserve)
 	var reserve_at_door: int = player.weapon.state.reserve
 	await _walk_to(0, -35)
 	_check("的を倒すまで扉は通れない", not await _walk_to(0, -41, 2.0) and current_scene.get("hint_key") == "HINT_DOOR_TARGETS", player.global_position)
-	var storage: Node = stage.get_node("Room2Storage")
+	var storage: Node = stage.get_node("Room2Range")
 	for target: String in ["Target1", "Target2", "Target2"]:
 		(storage.get_node(target) as Target).take_damage(1000)
 	_check("的が残っていると開かない", not (storage.get_node("Door") as StageDoor).is_open, "")
@@ -1482,7 +1482,7 @@ func _test_stage_01() -> void:
 
 	# 部屋3
 	player.health = 40
-	await _defeat(stage.get_node("Room3Changing"))
+	await _defeat(stage.get_node("Room3GuardPost"))
 	_check("扉が開いても体力は回復しない", player.health == 40, player.health)
 
 	# 倒れると、最後に開けた扉の先から再開する。
@@ -1501,22 +1501,22 @@ func _test_stage_01() -> void:
 	_check("最後に開けた扉の先 (部屋4への通路) から、先を向いて再開する", Vector2(player.global_position.x - 9.25, player.global_position.z + 54.5).length() < 0.5 and facing.x > 0.99, [player.global_position, facing])
 	_check("再開しても銃を持っている", player.weapon.equipped and player.weapon.state.ammo == player.weapon.settings.magazine_size, player.weapon.equipped)
 	_check("再開すると体力は満タン、予備の弾は扉を開けた時点の数", player.health == 100 and player.weapon.state.reserve == reserve_at_door, [player.health, player.weapon.state.reserve, reserve_at_door])
-	_check("再開しても、拾った物は戻らない", not stage.get_node("Room2Storage").has_node("Ammo1") and stage.get_node("Room3Changing").has_node("Ammo1"), "")
-	_check("開けた扉は開いたまま", (stage.get_node("Room2Storage/Door") as StageDoor).is_open and (stage.get_node("Room3Changing/Door") as StageDoor).is_open, "")
-	_check("倒した的と敵は戻らず、先の敵は残る", not stage.get_node("Room2Storage").has_node("Target1") and not stage.get_node("Room3Changing").has_node("Enemy1") and get_nodes_in_group("enemies").size() == 8, get_nodes_in_group("enemies").size())
+	_check("再開しても、拾った物は戻らない", not stage.get_node("Room2Range").has_node("Ammo1") and stage.get_node("Room3GuardPost").has_node("Ammo1"), "")
+	_check("開けた扉は開いたまま", (stage.get_node("Room2Range/Door") as StageDoor).is_open and (stage.get_node("Room3GuardPost/Door") as StageDoor).is_open, "")
+	_check("倒した的と敵は戻らず、先の敵は残る", not stage.get_node("Room2Range").has_node("Target1") and not stage.get_node("Room3GuardPost").has_node("Enemy1") and get_nodes_in_group("enemies").size() == 8, get_nodes_in_group("enemies").size())
 	var resumed_time: float = current_scene.get("play_time")
 	_check("時間は倒れた時点から続く", resumed_time >= died_time and resumed_time < died_time + 1.5, [died_time, resumed_time])
 	_check("部屋4に着く", await _walk_to(17, -54.5), player.global_position)
 
 	# 部屋4: 敵が実際に気付いて攻撃してくるかも見る。
-	var carousel: Node = stage.get_node("Room4Carousel")
+	var plaza: Node = stage.get_node("Room4Plaza")
 	await _walk_to(22, -50)
 	for i: int in 15 * 60:
 		await physics_frame
 		if player.health < 100:
 			break
 	_check("部屋4の敵が攻撃してくる", player.health < 100, player.health)
-	await _defeat(carousel)
+	await _defeat(plaza)
 	await _walk_to(27.5, -48.2)
 	await _walk_to(34, -54.5)
 	_check("部屋5に着く", await _walk_to(43, -54.5), player.global_position)
@@ -1524,7 +1524,7 @@ func _test_stage_01() -> void:
 	# 部屋5: スキルを選ぶまで、部屋6への扉は開かない。
 	await _walk_to(50.5, -54.5)
 	await _walk_to(50.5, -71.2)
-	var skill_door: StageDoor = stage.get_node("Room6Stage/Door") as StageDoor
+	var skill_door: StageDoor = stage.get_node("Room6Club/Door") as StageDoor
 	_check("スキルを選ぶまで、部屋6への扉は閉じている", not skill_door.is_open and hint.text == tr("HINT_DOOR_SKILL"), hint.text)
 	await _walk_to(50.5, -54.5)
 	await _walk_to(43.5, -54.4)
@@ -1532,7 +1532,7 @@ func _test_stage_01() -> void:
 	_check("台に近づくと、スキルの説明と選ぶキーが出る", hint.text.begins_with(tr("SKILL_WEAK_POINT")) and hint.text.contains("F"), hint.text)
 	await _press_key(KEY_F)
 	await _seconds(0.1)
-	var choice: Node = stage.get_node("Room5Mirrors/SkillChoice")
+	var choice: Node = stage.get_node("Room5ServerHall/SkillChoice")
 	_check("調べるキーでスキルを選び、台はすべて消える", player.skill == Skill.Id.WEAK_POINT and (choice as SkillChoice).altars().is_empty(), [player.skill, (choice as SkillChoice).altars().size()])
 	_check("選んだスキルを知らせる", hint.text == tr("SKILL_WEAK_POINT_GOT"), hint.text)
 	_check("スキルを選ぶと、部屋6への扉が開く", skill_door.is_open, "")
@@ -1553,16 +1553,16 @@ func _test_stage_01() -> void:
 	player = _stage_player()
 	hint = current_scene.get_node("HintLayer/Label") as Label
 	_check("部屋6で倒れると、部屋6の入口から再開する", Vector2(player.global_position.x - 50.5, player.global_position.z + 73.75).length() < 0.5, player.global_position)
-	_check("再開しても、選んだスキルは残る", player.skill == Skill.Id.WEAK_POINT and not stage.get_node("Room5Mirrors").has_node("SkillChoice"), player.skill)
+	_check("再開しても、選んだスキルは残る", player.skill == Skill.Id.WEAK_POINT and not stage.get_node("Room5ServerHall").has_node("SkillChoice"), player.skill)
 
 	# 部屋6: 敵が坂を使って舞台から下りてこられるか。
 	var map: RID = root.world_3d.navigation_map
-	for node: Node in stage.get_node("Room6Stage").get_children():
+	for node: Node in stage.get_node("Room6Club").get_children():
 		if node is Enemy:
 			var path: PackedVector3Array = NavigationServer3D.map_get_path(map, (node as Enemy).global_position, player.global_position, true)
 			if path.is_empty() or path[path.size() - 1].distance_to(player.global_position) > 1.0:
 				_check("敵がプレイヤーの所まで来られる", false, node.name)
-	await _defeat(stage.get_node("Room6Stage"))
+	await _defeat(stage.get_node("Room6Club"))
 	await _walk_to(50.5, -82)
 	await _walk_to(43.5, -83.3)
 	await _walk_to(40.5, -83.3)

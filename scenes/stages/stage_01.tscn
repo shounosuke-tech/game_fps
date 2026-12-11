@@ -1,7 +1,10 @@
 [gd_scene format=3]
 
-[ext_resource type="Texture2D" path="res://assets/textures/placeholder_wall.png" id="1"]
-[ext_resource type="Texture2D" path="res://assets/textures/placeholder_floor.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/textures/city_wall.png" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/city_floor.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/textures/city_crate.png" id="crate_tex"]
+[ext_resource type="Texture2D" path="res://assets/textures/city_rack.png" id="rack_tex"]
+[ext_resource type="Texture2D" path="res://assets/textures/city_screen.png" id="screen_tex"]
 [ext_resource type="Script" path="res://scripts/main/room_navigation.gd" id="nav"]
 [ext_resource type="Script" path="res://scripts/stage/hint_zone.gd" id="hint"]
 [ext_resource type="PackedScene" path="res://scenes/target.tscn" id="target"]
@@ -34,19 +37,41 @@ specular_mode = 2
 texture_filter = 0
 
 [sub_resource type="StandardMaterial3D" id="block"]
-albedo_color = Color(0.957, 0.941, 0.878, 1)
-albedo_texture = ExtResource("1")
+albedo_texture = ExtResource("crate_tex")
 uv1_triplanar = true
 uv1_world_triplanar = true
 uv1_scale = Vector3(0.5, 0.5, 0.5)
 specular_mode = 2
 texture_filter = 0
 
-[sub_resource type="StandardMaterial3D" id="mirror"]
-albedo_color = Color(0.957, 0.941, 0.878, 1)
+[sub_resource type="StandardMaterial3D" id="rack"]
 shading_mode = 0
-specular_mode = 2
+albedo_texture = ExtResource("rack_tex")
 texture_filter = 0
+
+[sub_resource type="StandardMaterial3D" id="screen"]
+shading_mode = 0
+albedo_texture = ExtResource("screen_tex")
+uv1_triplanar = true
+uv1_world_triplanar = true
+uv1_scale = Vector3(0.5, 0.5, 0.5)
+texture_filter = 0
+
+[sub_resource type="StandardMaterial3D" id="neon_magenta"]
+shading_mode = 0
+albedo_color = Color(0.941, 0.353, 0.816, 1)
+
+[sub_resource type="StandardMaterial3D" id="neon_cyan"]
+shading_mode = 0
+albedo_color = Color(0.247, 0.816, 0.847, 1)
+
+[sub_resource type="StandardMaterial3D" id="neon_yellow"]
+shading_mode = 0
+albedo_color = Color(0.949, 0.757, 0.306, 1)
+
+[sub_resource type="StandardMaterial3D" id="neon_red"]
+shading_mode = 0
+albedo_color = Color(0.91, 0.263, 0.247, 1)
 
 [sub_resource type="BoxShape3D" id="hint_shape"]
 size = Vector3(6, 2, 2)
@@ -82,484 +107,484 @@ light_energy = 0.8
 script = ExtResource("nav")
 bake_settings = SubResource("navmesh")
 
-[node name="Room1Entrance" type="Node3D" parent="."]
+[node name="Room1Alley" type="Node3D" parent="."]
 
-[node name="Floor" type="CSGBox3D" parent="Room1Entrance"]
+[node name="Floor" type="CSGBox3D" parent="Room1Alley"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, -4)
 use_collision = true
 size = Vector3(7, 0.5, 25)
 material = SubResource("floor")
 
-[node name="Ceiling" type="CSGBox3D" parent="Room1Entrance"]
+[node name="Ceiling" type="CSGBox3D" parent="Room1Alley"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.25, -4)
 use_collision = true
 size = Vector3(7, 0.5, 25)
 material = SubResource("floor")
 
-[node name="WallSouth" type="CSGBox3D" parent="Room1Entrance"]
+[node name="WallSouth" type="CSGBox3D" parent="Room1Alley"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 8.25)
 use_collision = true
 size = Vector3(7, 4, 0.5)
 material = SubResource("wall")
 
-[node name="WallNorth" type="CSGBox3D" parent="Room1Entrance"]
+[node name="WallNorth" type="CSGBox3D" parent="Room1Alley"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 2, -16.25)
 use_collision = true
 size = Vector3(2, 4, 0.5)
 material = SubResource("wall")
 
-[node name="WallNorth2" type="CSGBox3D" parent="Room1Entrance"]
+[node name="WallNorth2" type="CSGBox3D" parent="Room1Alley"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.5, -16.25)
 use_collision = true
 size = Vector3(3, 1, 0.5)
 material = SubResource("wall")
 
-[node name="WallNorth3" type="CSGBox3D" parent="Room1Entrance"]
+[node name="WallNorth3" type="CSGBox3D" parent="Room1Alley"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 2, -16.25)
 use_collision = true
 size = Vector3(2, 4, 0.5)
 material = SubResource("wall")
 
-[node name="WallWest" type="CSGBox3D" parent="Room1Entrance"]
+[node name="WallWest" type="CSGBox3D" parent="Room1Alley"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.25, 2, -4)
 use_collision = true
 size = Vector3(0.5, 4, 24)
 material = SubResource("wall")
 
-[node name="WallEast" type="CSGBox3D" parent="Room1Entrance"]
+[node name="WallEast" type="CSGBox3D" parent="Room1Alley"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.25, 2, -4)
 use_collision = true
 size = Vector3(0.5, 4, 24)
 material = SubResource("wall")
 
-[node name="JumpBlock" type="CSGBox3D" parent="Room1Entrance"]
+[node name="JumpBlock" type="CSGBox3D" parent="Room1Alley"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 1.5)
 use_collision = true
 size = Vector3(6, 1, 1)
 material = SubResource("block")
 
-[node name="CrouchBeam" type="CSGBox3D" parent="Room1Entrance"]
+[node name="CrouchBeam" type="CSGBox3D" parent="Room1Alley"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.6, -4.75)
 use_collision = true
 size = Vector3(6, 2.8, 1.5)
 material = SubResource("block")
 
-[node name="SlideTunnel" type="CSGBox3D" parent="Room1Entrance"]
+[node name="SlideTunnel" type="CSGBox3D" parent="Room1Alley"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.6, -13)
 use_collision = true
 size = Vector3(6, 2.8, 3)
 material = SubResource("block")
 
-[node name="HintJump" type="Area3D" parent="Room1Entrance" groups=["hint_zones"]]
+[node name="HintJump" type="Area3D" parent="Room1Alley" groups=["hint_zones"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 4)
 collision_layer = 0
 collision_mask = 4
 script = ExtResource("hint")
 key = "HINT_JUMP"
 
-[node name="Shape" type="CollisionShape3D" parent="Room1Entrance/HintJump"]
+[node name="Shape" type="CollisionShape3D" parent="Room1Alley/HintJump"]
 shape = SubResource("hint_shape")
 
-[node name="HintCrouch" type="Area3D" parent="Room1Entrance" groups=["hint_zones"]]
+[node name="HintCrouch" type="Area3D" parent="Room1Alley" groups=["hint_zones"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -2)
 collision_layer = 0
 collision_mask = 4
 script = ExtResource("hint")
 key = "HINT_CROUCH"
 
-[node name="Shape" type="CollisionShape3D" parent="Room1Entrance/HintCrouch"]
+[node name="Shape" type="CollisionShape3D" parent="Room1Alley/HintCrouch"]
 shape = SubResource("hint_shape")
 
-[node name="HintSlide" type="Area3D" parent="Room1Entrance" groups=["hint_zones"]]
+[node name="HintSlide" type="Area3D" parent="Room1Alley" groups=["hint_zones"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -7.5)
 collision_layer = 0
 collision_mask = 4
 script = ExtResource("hint")
 key = "HINT_SLIDE"
 
-[node name="Shape" type="CollisionShape3D" parent="Room1Entrance/HintSlide"]
+[node name="Shape" type="CollisionShape3D" parent="Room1Alley/HintSlide"]
 shape = SubResource("hint_shape")
 
-[node name="CorridorFloor" type="CSGBox3D" parent="Room1Entrance"]
+[node name="CorridorFloor" type="CSGBox3D" parent="Room1Alley"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, -19.25)
 use_collision = true
 size = Vector3(4, 0.5, 5.5)
 material = SubResource("floor")
 
-[node name="CorridorCeiling" type="CSGBox3D" parent="Room1Entrance"]
+[node name="CorridorCeiling" type="CSGBox3D" parent="Room1Alley"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.25, -19.25)
 use_collision = true
 size = Vector3(4, 0.5, 5.5)
 material = SubResource("floor")
 
-[node name="CorridorWall" type="CSGBox3D" parent="Room1Entrance"]
+[node name="CorridorWall" type="CSGBox3D" parent="Room1Alley"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.75, 1.5, -19.25)
 use_collision = true
 size = Vector3(0.5, 3, 5.5)
 material = SubResource("wall")
 
-[node name="CorridorWall2" type="CSGBox3D" parent="Room1Entrance"]
+[node name="CorridorWall2" type="CSGBox3D" parent="Room1Alley"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.75, 1.5, -19.25)
 use_collision = true
 size = Vector3(0.5, 3, 5.5)
 material = SubResource("wall")
 
-[node name="Room2Storage" type="Node3D" parent="."]
+[node name="Room2Range" type="Node3D" parent="."]
 
-[node name="Floor" type="CSGBox3D" parent="Room2Storage"]
+[node name="Floor" type="CSGBox3D" parent="Room2Range"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, -30.25)
 use_collision = true
 size = Vector3(17, 0.5, 16.5)
 material = SubResource("floor")
 
-[node name="Ceiling" type="CSGBox3D" parent="Room2Storage"]
+[node name="Ceiling" type="CSGBox3D" parent="Room2Range"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5.25, -30.25)
 use_collision = true
 size = Vector3(17, 0.5, 16.5)
 material = SubResource("floor")
 
-[node name="WallSouth" type="CSGBox3D" parent="Room2Storage"]
+[node name="WallSouth" type="CSGBox3D" parent="Room2Range"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 2.5, -22.25)
 use_collision = true
 size = Vector3(7, 5, 0.5)
 material = SubResource("wall")
 
-[node name="WallSouth2" type="CSGBox3D" parent="Room2Storage"]
+[node name="WallSouth2" type="CSGBox3D" parent="Room2Range"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, -22.25)
 use_collision = true
 size = Vector3(3, 2, 0.5)
 material = SubResource("wall")
 
-[node name="WallSouth3" type="CSGBox3D" parent="Room2Storage"]
+[node name="WallSouth3" type="CSGBox3D" parent="Room2Range"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 2.5, -22.25)
 use_collision = true
 size = Vector3(7, 5, 0.5)
 material = SubResource("wall")
 
-[node name="WallNorth" type="CSGBox3D" parent="Room2Storage"]
+[node name="WallNorth" type="CSGBox3D" parent="Room2Range"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 2.5, -38.25)
 use_collision = true
 size = Vector3(7, 5, 0.5)
 material = SubResource("wall")
 
-[node name="WallNorth2" type="CSGBox3D" parent="Room2Storage"]
+[node name="WallNorth2" type="CSGBox3D" parent="Room2Range"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, -38.25)
 use_collision = true
 size = Vector3(3, 2, 0.5)
 material = SubResource("wall")
 
-[node name="WallNorth3" type="CSGBox3D" parent="Room2Storage"]
+[node name="WallNorth3" type="CSGBox3D" parent="Room2Range"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 2.5, -38.25)
 use_collision = true
 size = Vector3(7, 5, 0.5)
 material = SubResource("wall")
 
-[node name="WallWest" type="CSGBox3D" parent="Room2Storage"]
+[node name="WallWest" type="CSGBox3D" parent="Room2Range"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.25, 2.5, -30.25)
 use_collision = true
 size = Vector3(0.5, 5, 15.5)
 material = SubResource("wall")
 
-[node name="WallEast" type="CSGBox3D" parent="Room2Storage"]
+[node name="WallEast" type="CSGBox3D" parent="Room2Range"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.25, 2.5, -30.25)
 use_collision = true
 size = Vector3(0.5, 5, 15.5)
 material = SubResource("wall")
 
-[node name="Table" type="CSGBox3D" parent="Room2Storage"]
+[node name="Table" type="CSGBox3D" parent="Room2Range"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.35, -27.1)
 use_collision = true
 size = Vector3(2, 0.7, 0.8)
 material = SubResource("block")
 
-[node name="WeaponPickup" parent="Room2Storage" instance=ExtResource("pickup")]
+[node name="WeaponPickup" parent="Room2Range" instance=ExtResource("pickup")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -26)
 
-[node name="HintShoot" type="Area3D" parent="Room2Storage" groups=["hint_zones"]]
+[node name="HintShoot" type="Area3D" parent="Room2Range" groups=["hint_zones"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -26)
 collision_layer = 0
 collision_mask = 4
 script = ExtResource("hint")
 key = "HINT_SHOOT"
 
-[node name="Shape" type="CollisionShape3D" parent="Room2Storage/HintShoot"]
+[node name="Shape" type="CollisionShape3D" parent="Room2Range/HintShoot"]
 shape = SubResource("hint_shape")
 
-[node name="Shelf" type="CSGBox3D" parent="Room2Storage"]
+[node name="Shelf" type="CSGBox3D" parent="Room2Range"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.25, 1.25, -28)
 use_collision = true
 size = Vector3(1.5, 2.5, 6)
 material = SubResource("block")
 
-[node name="Shelf2" type="CSGBox3D" parent="Room2Storage"]
+[node name="Shelf2" type="CSGBox3D" parent="Room2Range"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.25, 1.25, -28)
 use_collision = true
 size = Vector3(1.5, 2.5, 6)
 material = SubResource("block")
 
-[node name="Counter" type="CSGBox3D" parent="Room2Storage"]
+[node name="Counter" type="CSGBox3D" parent="Room2Range"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0.5, -31.7)
 use_collision = true
 size = Vector3(4, 1, 0.6)
 material = SubResource("block")
 
-[node name="Counter2" type="CSGBox3D" parent="Room2Storage"]
+[node name="Counter2" type="CSGBox3D" parent="Room2Range"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0.5, -31.7)
 use_collision = true
 size = Vector3(4, 1, 0.6)
 material = SubResource("block")
 
-[node name="TargetStand" type="CSGBox3D" parent="Room2Storage"]
+[node name="TargetStand" type="CSGBox3D" parent="Room2Range"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0.6, -36.75)
 use_collision = true
 size = Vector3(3, 1.2, 1.5)
 material = SubResource("block")
 
-[node name="Target1" parent="Room2Storage" instance=ExtResource("target")]
+[node name="Target1" parent="Room2Range" instance=ExtResource("target")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0, -36)
 
-[node name="Target2" parent="Room2Storage" instance=ExtResource("target")]
+[node name="Target2" parent="Room2Range" instance=ExtResource("target")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 0, -34.5)
 
-[node name="Target3" parent="Room2Storage" instance=ExtResource("target")]
+[node name="Target3" parent="Room2Range" instance=ExtResource("target")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 1.2, -36.7)
 
-[node name="Door" parent="Room2Storage" node_paths=PackedStringArray("required", "respawn_point") instance=ExtResource("door")]
+[node name="Door" parent="Room2Range" node_paths=PackedStringArray("required", "respawn_point") instance=ExtResource("door")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -38.25)
 required = [NodePath("../Target1"), NodePath("../Target2"), NodePath("../Target3")]
 respawn_point = NodePath("../Respawn")
 hint_key = "HINT_DOOR_TARGETS"
 
-[node name="CorridorFloor" type="CSGBox3D" parent="Room2Storage"]
+[node name="CorridorFloor" type="CSGBox3D" parent="Room2Range"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, -41.25)
 use_collision = true
 size = Vector3(4, 0.5, 5.5)
 material = SubResource("floor")
 
-[node name="CorridorCeiling" type="CSGBox3D" parent="Room2Storage"]
+[node name="CorridorCeiling" type="CSGBox3D" parent="Room2Range"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.25, -41.25)
 use_collision = true
 size = Vector3(4, 0.5, 5.5)
 material = SubResource("floor")
 
-[node name="CorridorWall" type="CSGBox3D" parent="Room2Storage"]
+[node name="CorridorWall" type="CSGBox3D" parent="Room2Range"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.75, 1.5, -41.25)
 use_collision = true
 size = Vector3(0.5, 3, 5.5)
 material = SubResource("wall")
 
-[node name="CorridorWall2" type="CSGBox3D" parent="Room2Storage"]
+[node name="CorridorWall2" type="CSGBox3D" parent="Room2Range"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.75, 1.5, -41.25)
 use_collision = true
 size = Vector3(0.5, 3, 5.5)
 material = SubResource("wall")
 
-[node name="Respawn" type="Marker3D" parent="Room2Storage"]
+[node name="Respawn" type="Marker3D" parent="Room2Range"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -40.25)
 
-[node name="Ammo1" parent="Room2Storage" instance=ExtResource("ammo")]
+[node name="Ammo1" parent="Room2Range" instance=ExtResource("ammo")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, -33)
 
-[node name="Room3Changing" type="Node3D" parent="."]
+[node name="Room3GuardPost" type="Node3D" parent="."]
 
-[node name="Floor" type="CSGBox3D" parent="Room3Changing"]
+[node name="Floor" type="CSGBox3D" parent="Room3GuardPost"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, -51.5)
 use_collision = true
 size = Vector3(15, 0.5, 15)
 material = SubResource("floor")
 
-[node name="Ceiling" type="CSGBox3D" parent="Room3Changing"]
+[node name="Ceiling" type="CSGBox3D" parent="Room3GuardPost"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.25, -51.5)
 use_collision = true
 size = Vector3(15, 0.5, 15)
 material = SubResource("floor")
 
-[node name="WallSouth" type="CSGBox3D" parent="Room3Changing"]
+[node name="WallSouth" type="CSGBox3D" parent="Room3GuardPost"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 2, -44.25)
 use_collision = true
 size = Vector3(6, 4, 0.5)
 material = SubResource("wall")
 
-[node name="WallSouth2" type="CSGBox3D" parent="Room3Changing"]
+[node name="WallSouth2" type="CSGBox3D" parent="Room3GuardPost"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.5, -44.25)
 use_collision = true
 size = Vector3(3, 1, 0.5)
 material = SubResource("wall")
 
-[node name="WallSouth3" type="CSGBox3D" parent="Room3Changing"]
+[node name="WallSouth3" type="CSGBox3D" parent="Room3GuardPost"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 2, -44.25)
 use_collision = true
 size = Vector3(6, 4, 0.5)
 material = SubResource("wall")
 
-[node name="WallNorth" type="CSGBox3D" parent="Room3Changing"]
+[node name="WallNorth" type="CSGBox3D" parent="Room3GuardPost"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -58.75)
 use_collision = true
 size = Vector3(15, 4, 0.5)
 material = SubResource("wall")
 
-[node name="WallWest" type="CSGBox3D" parent="Room3Changing"]
+[node name="WallWest" type="CSGBox3D" parent="Room3GuardPost"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.25, 2, -51.5)
 use_collision = true
 size = Vector3(0.5, 4, 14)
 material = SubResource("wall")
 
-[node name="WallEast" type="CSGBox3D" parent="Room3Changing"]
+[node name="WallEast" type="CSGBox3D" parent="Room3GuardPost"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.25, 2, -57.25)
 use_collision = true
 size = Vector3(0.5, 4, 2.5)
 material = SubResource("wall")
 
-[node name="WallEast2" type="CSGBox3D" parent="Room3Changing"]
+[node name="WallEast2" type="CSGBox3D" parent="Room3GuardPost"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.25, 3.5, -54.5)
 use_collision = true
 size = Vector3(0.5, 1, 3)
 material = SubResource("wall")
 
-[node name="WallEast3" type="CSGBox3D" parent="Room3Changing"]
+[node name="WallEast3" type="CSGBox3D" parent="Room3GuardPost"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.25, 2, -48.75)
 use_collision = true
 size = Vector3(0.5, 4, 8.5)
 material = SubResource("wall")
 
-[node name="Locker" type="CSGBox3D" parent="Room3Changing"]
+[node name="Locker" type="CSGBox3D" parent="Room3GuardPost"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.6, 1, -51.5)
 use_collision = true
 size = Vector3(0.8, 2, 5)
 material = SubResource("block")
 
-[node name="Locker2" type="CSGBox3D" parent="Room3Changing"]
+[node name="Locker2" type="CSGBox3D" parent="Room3GuardPost"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -51.4)
 use_collision = true
 size = Vector3(3, 2, 0.8)
 material = SubResource("block")
 
-[node name="Locker3" type="CSGBox3D" parent="Room3Changing"]
+[node name="Locker3" type="CSGBox3D" parent="Room3GuardPost"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.4, 1, -49)
 use_collision = true
 size = Vector3(0.8, 2, 4)
 material = SubResource("block")
 
-[node name="Bench" type="CSGBox3D" parent="Room3Changing"]
+[node name="Bench" type="CSGBox3D" parent="Room3GuardPost"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0.45, -55.7)
 use_collision = true
 size = Vector3(3, 0.9, 0.6)
 material = SubResource("block")
 
-[node name="HintWeakPoint" type="Area3D" parent="Room3Changing" groups=["hint_zones"]]
+[node name="HintWeakPoint" type="Area3D" parent="Room3GuardPost" groups=["hint_zones"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -46)
 collision_layer = 0
 collision_mask = 4
 script = ExtResource("hint")
 key = "HINT_WEAK_POINT"
 
-[node name="Shape" type="CollisionShape3D" parent="Room3Changing/HintWeakPoint"]
+[node name="Shape" type="CollisionShape3D" parent="Room3GuardPost/HintWeakPoint"]
 shape = SubResource("hint_shape")
 
-[node name="Enemy1" parent="Room3Changing" instance=ExtResource("enemy")]
+[node name="Enemy1" parent="Room3GuardPost" instance=ExtResource("enemy")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0.05, -57.2)
 
-[node name="Door" parent="Room3Changing" node_paths=PackedStringArray("required", "respawn_point") instance=ExtResource("door")]
+[node name="Door" parent="Room3GuardPost" node_paths=PackedStringArray("required", "respawn_point") instance=ExtResource("door")]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 7.25, 0, -54.5)
 required = [NodePath("../Enemy1")]
 respawn_point = NodePath("../Respawn")
 
-[node name="CorridorFloor" type="CSGBox3D" parent="Room3Changing"]
+[node name="CorridorFloor" type="CSGBox3D" parent="Room3GuardPost"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.25, -0.25, -54.5)
 use_collision = true
 size = Vector3(7.5, 0.5, 4)
 material = SubResource("floor")
 
-[node name="CorridorCeiling" type="CSGBox3D" parent="Room3Changing"]
+[node name="CorridorCeiling" type="CSGBox3D" parent="Room3GuardPost"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.25, 3.25, -54.5)
 use_collision = true
 size = Vector3(7.5, 0.5, 4)
 material = SubResource("floor")
 
-[node name="CorridorWall" type="CSGBox3D" parent="Room3Changing"]
+[node name="CorridorWall" type="CSGBox3D" parent="Room3GuardPost"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.25, 1.5, -56.25)
 use_collision = true
 size = Vector3(7.5, 3, 0.5)
 material = SubResource("wall")
 
-[node name="CorridorWall2" type="CSGBox3D" parent="Room3Changing"]
+[node name="CorridorWall2" type="CSGBox3D" parent="Room3GuardPost"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.25, 1.5, -52.75)
 use_collision = true
 size = Vector3(7.5, 3, 0.5)
 material = SubResource("wall")
 
-[node name="Respawn" type="Marker3D" parent="Room3Changing"]
+[node name="Respawn" type="Marker3D" parent="Room3GuardPost"]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 9.25, 0, -54.5)
 
-[node name="Ammo1" parent="Room3Changing" instance=ExtResource("ammo")]
+[node name="Ammo1" parent="Room3GuardPost" instance=ExtResource("ammo")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.5, 0, -57.5)
 
-[node name="Health1" parent="Room3Changing" instance=ExtResource("health")]
+[node name="Health1" parent="Room3GuardPost" instance=ExtResource("health")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0, -45.5)
 
-[node name="Room4Carousel" type="Node3D" parent="."]
+[node name="Room4Plaza" type="Node3D" parent="."]
 
-[node name="Floor" type="CSGBox3D" parent="Room4Carousel"]
+[node name="Floor" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.5, -0.25, -54.5)
 use_collision = true
 size = Vector3(25, 0.5, 25)
 material = SubResource("floor")
 
-[node name="Ceiling" type="CSGBox3D" parent="Room4Carousel"]
+[node name="Ceiling" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.5, 6.25, -54.5)
 use_collision = true
 size = Vector3(25, 0.5, 25)
 material = SubResource("floor")
 
-[node name="WallSouth" type="CSGBox3D" parent="Room4Carousel"]
+[node name="WallSouth" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.5, 3, -42.25)
 use_collision = true
 size = Vector3(25, 6, 0.5)
 material = SubResource("wall")
 
-[node name="WallNorth" type="CSGBox3D" parent="Room4Carousel"]
+[node name="WallNorth" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.5, 3, -66.75)
 use_collision = true
 size = Vector3(25, 6, 0.5)
 material = SubResource("wall")
 
-[node name="WallWest" type="CSGBox3D" parent="Room4Carousel"]
+[node name="WallWest" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15.25, 3, -61.25)
 use_collision = true
 size = Vector3(0.5, 6, 10.5)
 material = SubResource("wall")
 
-[node name="WallWest2" type="CSGBox3D" parent="Room4Carousel"]
+[node name="WallWest2" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15.25, 4.5, -54.5)
 use_collision = true
 size = Vector3(0.5, 3, 3)
 material = SubResource("wall")
 
-[node name="WallWest3" type="CSGBox3D" parent="Room4Carousel"]
+[node name="WallWest3" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15.25, 3, -47.75)
 use_collision = true
 size = Vector3(0.5, 6, 10.5)
 material = SubResource("wall")
 
-[node name="WallEast" type="CSGBox3D" parent="Room4Carousel"]
+[node name="WallEast" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 39.75, 3, -61.25)
 use_collision = true
 size = Vector3(0.5, 6, 10.5)
 material = SubResource("wall")
 
-[node name="WallEast2" type="CSGBox3D" parent="Room4Carousel"]
+[node name="WallEast2" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 39.75, 4.5, -54.5)
 use_collision = true
 size = Vector3(0.5, 3, 3)
 material = SubResource("wall")
 
-[node name="WallEast3" type="CSGBox3D" parent="Room4Carousel"]
+[node name="WallEast3" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 39.75, 3, -47.75)
 use_collision = true
 size = Vector3(0.5, 6, 10.5)
 material = SubResource("wall")
 
-[node name="CarouselBase" type="CSGCylinder3D" parent="Room4Carousel"]
+[node name="AdTowerBase" type="CSGCylinder3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.5, 0.15, -54.5)
 use_collision = true
 radius = 4.5
@@ -567,7 +592,7 @@ height = 0.3
 sides = 16
 material = SubResource("floor")
 
-[node name="CarouselColumn" type="CSGCylinder3D" parent="Room4Carousel"]
+[node name="AdTower" type="CSGCylinder3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.5, 3, -54.5)
 use_collision = true
 radius = 1.4
@@ -575,424 +600,555 @@ height = 6.0
 sides = 12
 material = SubResource("block")
 
-[node name="Horse" type="CSGBox3D" parent="Room4Carousel"]
+[node name="Kiosk" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30.396, 0.95, -52.918)
 use_collision = true
 size = Vector3(0.7, 1.3, 1.2)
 material = SubResource("block")
 
-[node name="Horse2" type="CSGBox3D" parent="Room4Carousel"]
+[node name="Kiosk2" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.578, 0.95, -51.201)
 use_collision = true
 size = Vector3(0.7, 1.3, 1.2)
 material = SubResource("block")
 
-[node name="Horse3" type="CSGBox3D" parent="Room4Carousel"]
+[node name="Kiosk3" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24.682, 0.95, -52.783)
 use_collision = true
 size = Vector3(0.7, 1.3, 1.2)
 material = SubResource("block")
 
-[node name="Horse4" type="CSGBox3D" parent="Room4Carousel"]
+[node name="Kiosk4" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24.604, 0.95, -56.082)
 use_collision = true
 size = Vector3(0.7, 1.3, 1.2)
 material = SubResource("block")
 
-[node name="Horse5" type="CSGBox3D" parent="Room4Carousel"]
+[node name="Kiosk5" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.422, 0.95, -57.799)
 use_collision = true
 size = Vector3(0.7, 1.3, 1.2)
 material = SubResource("block")
 
-[node name="Horse6" type="CSGBox3D" parent="Room4Carousel"]
+[node name="Kiosk6" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30.318, 0.95, -56.217)
 use_collision = true
 size = Vector3(0.7, 1.3, 1.2)
 material = SubResource("block")
 
-[node name="Pillar" type="CSGBox3D" parent="Room4Carousel"]
+[node name="Pillar" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20.5, 3, -48)
 use_collision = true
 size = Vector3(1, 6, 1)
 material = SubResource("wall")
 
-[node name="Pillar2" type="CSGBox3D" parent="Room4Carousel"]
+[node name="Pillar2" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 34.5, 3, -48)
 use_collision = true
 size = Vector3(1, 6, 1)
 material = SubResource("wall")
 
-[node name="Pillar3" type="CSGBox3D" parent="Room4Carousel"]
+[node name="Pillar3" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20.5, 3, -61)
 use_collision = true
 size = Vector3(1, 6, 1)
 material = SubResource("wall")
 
-[node name="Pillar4" type="CSGBox3D" parent="Room4Carousel"]
+[node name="Pillar4" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 34.5, 3, -61)
 use_collision = true
 size = Vector3(1, 6, 1)
 material = SubResource("wall")
 
-[node name="Barrier" type="CSGBox3D" parent="Room4Carousel"]
+[node name="Barrier" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.75, 0.5, -51)
 use_collision = true
 size = Vector3(0.5, 1, 3)
 material = SubResource("block")
 
-[node name="Barrier2" type="CSGBox3D" parent="Room4Carousel"]
+[node name="Barrier2" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.75, 0.5, -58)
 use_collision = true
 size = Vector3(0.5, 1, 3)
 material = SubResource("block")
 
-[node name="Barrier3" type="CSGBox3D" parent="Room4Carousel"]
+[node name="Barrier3" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.5, 0.5, -46.25)
 use_collision = true
 size = Vector3(3, 1, 0.5)
 material = SubResource("block")
 
-[node name="Barrier4" type="CSGBox3D" parent="Room4Carousel"]
+[node name="Barrier4" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.5, 0.5, -62.75)
 use_collision = true
 size = Vector3(3, 1, 0.5)
 material = SubResource("block")
 
-[node name="Barrier5" type="CSGBox3D" parent="Room4Carousel"]
+[node name="Barrier5" type="CSGBox3D" parent="Room4Plaza"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 36.25, 0.5, -51)
 use_collision = true
 size = Vector3(0.5, 1, 3)
 material = SubResource("block")
 
-[node name="Enemy1" parent="Room4Carousel" instance=ExtResource("enemy")]
+[node name="Enemy1" parent="Room4Plaza" instance=ExtResource("enemy")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 34, 0.05, -51)
 
-[node name="Enemy2" parent="Room4Carousel" instance=ExtResource("enemy")]
+[node name="Enemy2" parent="Room4Plaza" instance=ExtResource("enemy")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30.5, 0.05, -64.5)
 
-[node name="Rusher1" parent="Room4Carousel" instance=ExtResource("melee")]
+[node name="Rusher1" parent="Room4Plaza" instance=ExtResource("melee")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30.5, 0.05, -44.5)
 
-[node name="Rusher2" parent="Room4Carousel" instance=ExtResource("melee")]
+[node name="Rusher2" parent="Room4Plaza" instance=ExtResource("melee")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 36.5, 0.05, -58.5)
 
-[node name="Door" parent="Room4Carousel" node_paths=PackedStringArray("required", "respawn_point") instance=ExtResource("door")]
+[node name="Door" parent="Room4Plaza" node_paths=PackedStringArray("required", "respawn_point") instance=ExtResource("door")]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 39.75, 0, -54.5)
 required = [NodePath("../Enemy1"), NodePath("../Enemy2"), NodePath("../Rusher1"), NodePath("../Rusher2")]
 respawn_point = NodePath("../Respawn")
 
-[node name="Respawn" type="Marker3D" parent="Room4Carousel"]
+[node name="Respawn" type="Marker3D" parent="Room4Plaza"]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 41.75, 0, -54.5)
 
-[node name="Ammo1" parent="Room4Carousel" instance=ExtResource("ammo")]
+[node name="Ammo1" parent="Room4Plaza" instance=ExtResource("ammo")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 0, -64)
 
-[node name="Ammo2" parent="Room4Carousel" instance=ExtResource("ammo")]
+[node name="Ammo2" parent="Room4Plaza" instance=ExtResource("ammo")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 37.5, 0, -44.5)
 
-[node name="Health1" parent="Room4Carousel" instance=ExtResource("health")]
+[node name="Health1" parent="Room4Plaza" instance=ExtResource("health")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 0, -45)
 
-[node name="Room5Mirrors" type="Node3D" parent="."]
+[node name="Room5ServerHall" type="Node3D" parent="."]
 
-[node name="Floor" type="CSGBox3D" parent="Room5Mirrors"]
+[node name="Floor" type="CSGBox3D" parent="Room5ServerHall"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 46.25, -0.25, -54.5)
 use_collision = true
 size = Vector3(12.5, 0.5, 4)
 material = SubResource("floor")
 
-[node name="Ceiling" type="CSGBox3D" parent="Room5Mirrors"]
+[node name="Ceiling" type="CSGBox3D" parent="Room5ServerHall"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 46.25, 3.25, -54.5)
 use_collision = true
 size = Vector3(12.5, 0.5, 4)
 material = SubResource("floor")
 
-[node name="Wall" type="CSGBox3D" parent="Room5Mirrors"]
+[node name="Wall" type="CSGBox3D" parent="Room5ServerHall"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 46.25, 1.5, -52.75)
 use_collision = true
 size = Vector3(12.5, 3, 0.5)
 material = SubResource("wall")
 
-[node name="Wall2" type="CSGBox3D" parent="Room5Mirrors"]
+[node name="Wall2" type="CSGBox3D" parent="Room5ServerHall"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 44.5, 1.5, -56.25)
 use_collision = true
 size = Vector3(9, 3, 0.5)
 material = SubResource("wall")
 
-[node name="Wall3" type="CSGBox3D" parent="Room5Mirrors"]
+[node name="Wall3" type="CSGBox3D" parent="Room5ServerHall"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 52.25, 1.5, -54.75)
 use_collision = true
 size = Vector3(0.5, 3, 3.5)
 material = SubResource("wall")
 
-[node name="CorridorFloor" type="CSGBox3D" parent="Room5Mirrors"]
+[node name="CorridorFloor" type="CSGBox3D" parent="Room5ServerHall"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.5, -0.25, -64.25)
 use_collision = true
 size = Vector3(4, 0.5, 15.5)
 material = SubResource("floor")
 
-[node name="CorridorCeiling" type="CSGBox3D" parent="Room5Mirrors"]
+[node name="CorridorCeiling" type="CSGBox3D" parent="Room5ServerHall"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.5, 3.25, -64.25)
 use_collision = true
 size = Vector3(4, 0.5, 15.5)
 material = SubResource("floor")
 
-[node name="CorridorWall" type="CSGBox3D" parent="Room5Mirrors"]
+[node name="CorridorWall" type="CSGBox3D" parent="Room5ServerHall"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 48.75, 1.5, -64.25)
 use_collision = true
 size = Vector3(0.5, 3, 15.5)
 material = SubResource("wall")
 
-[node name="CorridorWall2" type="CSGBox3D" parent="Room5Mirrors"]
+[node name="CorridorWall2" type="CSGBox3D" parent="Room5ServerHall"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 52.25, 1.5, -64.25)
 use_collision = true
 size = Vector3(0.5, 3, 15.5)
 material = SubResource("wall")
 
-[node name="Mirror" type="CSGBox3D" parent="Room5Mirrors"]
+[node name="Rack" type="CSGBox3D" parent="Room5ServerHall"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 1.5, -53.025)
 use_collision = true
 size = Vector3(1.2, 2.2, 0.15)
-material = SubResource("mirror")
+material = SubResource("rack")
 
-[node name="Mirror2" type="CSGBox3D" parent="Room5Mirrors"]
+[node name="Rack2" type="CSGBox3D" parent="Room5ServerHall"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 45, 1.5, -53.025)
 use_collision = true
 size = Vector3(1.2, 2.2, 0.15)
-material = SubResource("mirror")
+material = SubResource("rack")
 
-[node name="Mirror3" type="CSGBox3D" parent="Room5Mirrors"]
+[node name="Rack3" type="CSGBox3D" parent="Room5ServerHall"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 48, 1.5, -53.025)
 use_collision = true
 size = Vector3(1.2, 2.2, 0.15)
-material = SubResource("mirror")
+material = SubResource("rack")
 
-[node name="Mirror4" type="CSGBox3D" parent="Room5Mirrors"]
+[node name="Rack4" type="CSGBox3D" parent="Room5ServerHall"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49.025, 1.5, -59)
 use_collision = true
 size = Vector3(0.15, 2.2, 1.2)
-material = SubResource("mirror")
+material = SubResource("rack")
 
-[node name="Mirror5" type="CSGBox3D" parent="Room5Mirrors"]
+[node name="Rack5" type="CSGBox3D" parent="Room5ServerHall"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 51.975, 1.5, -59)
 use_collision = true
 size = Vector3(0.15, 2.2, 1.2)
-material = SubResource("mirror")
+material = SubResource("rack")
 
-[node name="Mirror6" type="CSGBox3D" parent="Room5Mirrors"]
+[node name="Rack6" type="CSGBox3D" parent="Room5ServerHall"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49.025, 1.5, -62)
 use_collision = true
 size = Vector3(0.15, 2.2, 1.2)
-material = SubResource("mirror")
+material = SubResource("rack")
 
-[node name="Mirror7" type="CSGBox3D" parent="Room5Mirrors"]
+[node name="Rack7" type="CSGBox3D" parent="Room5ServerHall"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 51.975, 1.5, -62)
 use_collision = true
 size = Vector3(0.15, 2.2, 1.2)
-material = SubResource("mirror")
+material = SubResource("rack")
 
-[node name="Mirror8" type="CSGBox3D" parent="Room5Mirrors"]
+[node name="Rack8" type="CSGBox3D" parent="Room5ServerHall"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49.025, 1.5, -65)
 use_collision = true
 size = Vector3(0.15, 2.2, 1.2)
-material = SubResource("mirror")
+material = SubResource("rack")
 
-[node name="Mirror9" type="CSGBox3D" parent="Room5Mirrors"]
+[node name="Rack9" type="CSGBox3D" parent="Room5ServerHall"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 51.975, 1.5, -65)
 use_collision = true
 size = Vector3(0.15, 2.2, 1.2)
-material = SubResource("mirror")
+material = SubResource("rack")
 
-[node name="Mirror10" type="CSGBox3D" parent="Room5Mirrors"]
+[node name="Rack10" type="CSGBox3D" parent="Room5ServerHall"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49.025, 1.5, -68)
 use_collision = true
 size = Vector3(0.15, 2.2, 1.2)
-material = SubResource("mirror")
+material = SubResource("rack")
 
-[node name="Mirror11" type="CSGBox3D" parent="Room5Mirrors"]
+[node name="Rack11" type="CSGBox3D" parent="Room5ServerHall"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 51.975, 1.5, -68)
 use_collision = true
 size = Vector3(0.15, 2.2, 1.2)
-material = SubResource("mirror")
+material = SubResource("rack")
 
-[node name="Ammo1" parent="Room5Mirrors" instance=ExtResource("ammo")]
+[node name="Ammo1" parent="Room5ServerHall" instance=ExtResource("ammo")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 43, 0, -55.8)
 
-[node name="Health1" parent="Room5Mirrors" instance=ExtResource("health")]
+[node name="Health1" parent="Room5ServerHall" instance=ExtResource("health")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 45.5, 0, -55.8)
 
-[node name="SkillChoice" type="Node3D" parent="Room5Mirrors"]
+[node name="SkillChoice" type="Node3D" parent="Room5ServerHall"]
 script = ExtResource("choice")
 
-[node name="Sound" type="AudioStreamPlayer" parent="Room5Mirrors/SkillChoice"]
+[node name="Sound" type="AudioStreamPlayer" parent="Room5ServerHall/SkillChoice"]
 stream = ExtResource("skill_sound")
 
-[node name="WeakPoint" parent="Room5Mirrors/SkillChoice" instance=ExtResource("altar")]
+[node name="WeakPoint" parent="Room5ServerHall/SkillChoice" instance=ExtResource("altar")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 43.5, 0, -53.55)
 skill = 1
 icon = ExtResource("icon_weak")
 
-[node name="KillHeal" parent="Room5Mirrors/SkillChoice" instance=ExtResource("altar")]
+[node name="KillHeal" parent="Room5ServerHall/SkillChoice" instance=ExtResource("altar")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 46.5, 0, -53.55)
 skill = 2
 icon = ExtResource("icon_heal")
 
-[node name="Room6Stage" type="Node3D" parent="."]
+[node name="Room6Club" type="Node3D" parent="."]
 
-[node name="Floor" type="CSGBox3D" parent="Room6Stage"]
+[node name="Floor" type="CSGBox3D" parent="Room6Club"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.5, -0.25, -82.5)
 use_collision = true
 size = Vector3(25, 0.5, 21)
 material = SubResource("floor")
 
-[node name="Ceiling" type="CSGBox3D" parent="Room6Stage"]
+[node name="Ceiling" type="CSGBox3D" parent="Room6Club"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.5, 7.25, -82.5)
 use_collision = true
 size = Vector3(25, 0.5, 21)
 material = SubResource("floor")
 
-[node name="WallSouth" type="CSGBox3D" parent="Room6Stage"]
+[node name="WallSouth" type="CSGBox3D" parent="Room6Club"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 43.5, 3.5, -72.25)
 use_collision = true
 size = Vector3(11, 7, 0.5)
 material = SubResource("wall")
 
-[node name="WallSouth2" type="CSGBox3D" parent="Room6Stage"]
+[node name="WallSouth2" type="CSGBox3D" parent="Room6Club"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.5, 5, -72.25)
 use_collision = true
 size = Vector3(3, 4, 0.5)
 material = SubResource("wall")
 
-[node name="WallSouth3" type="CSGBox3D" parent="Room6Stage"]
+[node name="WallSouth3" type="CSGBox3D" parent="Room6Club"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 57.5, 3.5, -72.25)
 use_collision = true
 size = Vector3(11, 7, 0.5)
 material = SubResource("wall")
 
-[node name="WallNorth" type="CSGBox3D" parent="Room6Stage"]
+[node name="WallNorth" type="CSGBox3D" parent="Room6Club"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.5, 3.5, -92.75)
 use_collision = true
 size = Vector3(25, 7, 0.5)
 material = SubResource("wall")
 
-[node name="WallWest" type="CSGBox3D" parent="Room6Stage"]
+[node name="WallWest" type="CSGBox3D" parent="Room6Club"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 38.25, 3.5, -82.5)
 use_collision = true
 size = Vector3(0.5, 7, 20)
 material = SubResource("wall")
 
-[node name="WallEast" type="CSGBox3D" parent="Room6Stage"]
+[node name="WallEast" type="CSGBox3D" parent="Room6Club"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 62.75, 3.5, -82.5)
 use_collision = true
 size = Vector3(0.5, 7, 20)
 material = SubResource("wall")
 
-[node name="StageFloor" type="CSGBox3D" parent="Room6Stage"]
+[node name="StageFloor" type="CSGBox3D" parent="Room6Club"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.5, 0.6, -89.5)
 use_collision = true
 size = Vector3(16, 1.2, 6)
 material = SubResource("block")
 
-[node name="StageWing" type="CSGBox3D" parent="Room6Stage"]
+[node name="StageWing" type="CSGBox3D" parent="Room6Club"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 40.5, 0.6, -90.25)
 use_collision = true
 size = Vector3(4, 1.2, 4.5)
 material = SubResource("block")
 
-[node name="StageWing2" type="CSGBox3D" parent="Room6Stage"]
+[node name="StageWing2" type="CSGBox3D" parent="Room6Club"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 60.5, 0.6, -90.25)
 use_collision = true
 size = Vector3(4, 1.2, 4.5)
 material = SubResource("block")
 
-[node name="Ramp" type="CSGBox3D" parent="Room6Stage"]
+[node name="Ramp" type="CSGBox3D" parent="Room6Club"]
 transform = Transform3D(1, 0, 0, 0, 0.97239, -0.23337, 0, 0.23337, 0.97239, 40.5, -0.080671, -85.663)
 use_collision = true
 size = Vector3(4, 1.4, 5.142)
 material = SubResource("block")
 
-[node name="Ramp2" type="CSGBox3D" parent="Room6Stage"]
+[node name="Ramp2" type="CSGBox3D" parent="Room6Club"]
 transform = Transform3D(1, 0, 0, 0, 0.97239, -0.23337, 0, 0.23337, 0.97239, 60.5, -0.080671, -85.663)
 use_collision = true
 size = Vector3(4, 1.4, 5.142)
 material = SubResource("block")
 
-[node name="Seats" type="CSGBox3D" parent="Room6Stage"]
+[node name="Sofa" type="CSGBox3D" parent="Room6Club"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 45, 0.5, -76.8)
 use_collision = true
 size = Vector3(5, 1, 0.6)
 material = SubResource("block")
 
-[node name="Seats2" type="CSGBox3D" parent="Room6Stage"]
+[node name="Sofa2" type="CSGBox3D" parent="Room6Club"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 56, 0.5, -76.8)
 use_collision = true
 size = Vector3(5, 1, 0.6)
 material = SubResource("block")
 
-[node name="Seats3" type="CSGBox3D" parent="Room6Stage"]
+[node name="Sofa3" type="CSGBox3D" parent="Room6Club"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 45, 0.5, -80.3)
 use_collision = true
 size = Vector3(5, 1, 0.6)
 material = SubResource("block")
 
-[node name="Seats4" type="CSGBox3D" parent="Room6Stage"]
+[node name="Sofa4" type="CSGBox3D" parent="Room6Club"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 56, 0.5, -80.3)
 use_collision = true
 size = Vector3(5, 1, 0.6)
 material = SubResource("block")
 
-[node name="Pillar" type="CSGBox3D" parent="Room6Stage"]
+[node name="Pillar" type="CSGBox3D" parent="Room6Club"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 46.5, 3.5, -83.5)
 use_collision = true
 size = Vector3(1, 7, 1)
 material = SubResource("wall")
 
-[node name="Pillar2" type="CSGBox3D" parent="Room6Stage"]
+[node name="Pillar2" type="CSGBox3D" parent="Room6Club"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 54.5, 3.5, -83.5)
 use_collision = true
 size = Vector3(1, 7, 1)
 material = SubResource("wall")
 
-[node name="Platform" type="CSGBox3D" parent="Room6Stage"]
+[node name="Platform" type="CSGBox3D" parent="Room6Club"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 39.75, 1.7, -80.25)
 use_collision = true
 size = Vector3(2.5, 3.4, 4.5)
 material = SubResource("block")
 
-[node name="Flat" type="CSGBox3D" parent="Room6Stage"]
+[node name="Speaker" type="CSGBox3D" parent="Room6Club"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 40.5, 2, -76)
 use_collision = true
 size = Vector3(0.2, 4, 4)
 material = SubResource("wall")
 
-[node name="Door" parent="Room6Stage" node_paths=PackedStringArray("required", "respawn_point") instance=ExtResource("door")]
+[node name="Door" parent="Room6Club" node_paths=PackedStringArray("required", "respawn_point") instance=ExtResource("door")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.5, 0, -72.25)
-required = [NodePath("../../Room5Mirrors/SkillChoice")]
+required = [NodePath("../../Room5ServerHall/SkillChoice")]
 required_signal = &"chosen"
 hint_key = "HINT_DOOR_SKILL"
 respawn_point = NodePath("../Respawn")
 
-[node name="Respawn" type="Marker3D" parent="Room6Stage"]
+[node name="Respawn" type="Marker3D" parent="Room6Club"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.5, 0, -73.75)
 
-[node name="Rusher1" parent="Room6Stage" instance=ExtResource("melee")]
+[node name="Rusher1" parent="Room6Club" instance=ExtResource("melee")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 44.5, 0.05, -84)
 
-[node name="Rusher2" parent="Room6Stage" instance=ExtResource("melee")]
+[node name="Rusher2" parent="Room6Club" instance=ExtResource("melee")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 56.5, 0.05, -84)
 
-[node name="Enemy1" parent="Room6Stage" instance=ExtResource("enemy")]
+[node name="Enemy1" parent="Room6Club" instance=ExtResource("enemy")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 48, 1.25, -89.5)
 
-[node name="Enemy2" parent="Room6Stage" instance=ExtResource("enemy")]
+[node name="Enemy2" parent="Room6Club" instance=ExtResource("enemy")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 53, 1.25, -89.5)
 
-[node name="Ammo1" parent="Room6Stage" instance=ExtResource("ammo")]
+[node name="Ammo1" parent="Room6Club" instance=ExtResource("ammo")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 40, 0, -75)
 
-[node name="Health1" parent="Room6Stage" instance=ExtResource("health")]
+[node name="Health1" parent="Room6Club" instance=ExtResource("health")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 61, 0, -75)
 
-[node name="Health2" parent="Room6Stage" instance=ExtResource("health")]
+[node name="Health2" parent="Room6Club" instance=ExtResource("health")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 60.5, 1.2, -91)
+
+[node name="NeonWest" type="CSGBox3D" parent="Room1Alley"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.98, 3.6, -4)
+size = Vector3(0.04, 0.08, 22)
+material = SubResource("neon_magenta")
+
+[node name="NeonEast" type="CSGBox3D" parent="Room1Alley"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.98, 3.6, -4)
+size = Vector3(0.04, 0.08, 22)
+material = SubResource("neon_cyan")
+
+[node name="ExitSign" type="CSGBox3D" parent="Room1Alley"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.45, -15.98)
+size = Vector3(2.2, 0.35, 0.04)
+material = SubResource("neon_yellow")
+
+[node name="Billboard" type="CSGBox3D" parent="Room1Alley"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.98, 2.2, 3)
+size = Vector3(0.04, 1.2, 2.4)
+material = SubResource("screen")
+
+[node name="NeonWest" type="CSGBox3D" parent="Room2Range"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.98, 4.6, -30.25)
+size = Vector3(0.04, 0.08, 15)
+material = SubResource("neon_cyan")
+
+[node name="NeonEast" type="CSGBox3D" parent="Room2Range"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.98, 4.6, -30.25)
+size = Vector3(0.04, 0.08, 15)
+material = SubResource("neon_cyan")
+
+[node name="RangeSign" type="CSGBox3D" parent="Room2Range"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 3.6, -37.98)
+size = Vector3(3.2, 0.4, 0.04)
+material = SubResource("neon_yellow")
+
+[node name="CounterLight" type="CSGBox3D" parent="Room2Range"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.68, -26.69)
+size = Vector3(2.0, 0.05, 0.04)
+material = SubResource("neon_magenta")
+
+[node name="NeonNorth" type="CSGBox3D" parent="Room3GuardPost"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.6, -58.48)
+size = Vector3(14, 0.08, 0.04)
+material = SubResource("neon_cyan")
+
+[node name="Monitor" type="CSGBox3D" parent="Room3GuardPost"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.98, 2.2, -51.5)
+size = Vector3(0.04, 1.2, 3.0)
+material = SubResource("screen")
+
+[node name="AlarmLight" type="CSGBox3D" parent="Room3GuardPost"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.98, 3.2, -52.5)
+size = Vector3(0.04, 0.25, 0.25)
+material = SubResource("neon_red")
+
+[node name="AlarmLight2" type="CSGBox3D" parent="Room3GuardPost"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.98, 3.2, -56.5)
+size = Vector3(0.04, 0.25, 0.25)
+material = SubResource("neon_red")
+
+[node name="AdRing" type="CSGCylinder3D" parent="Room4Plaza"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.5, 2.0, -54.5)
+radius = 1.48
+height = 0.12
+sides = 12
+material = SubResource("neon_magenta")
+
+[node name="AdRing2" type="CSGCylinder3D" parent="Room4Plaza"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.5, 3.6, -54.5)
+radius = 1.48
+height = 0.12
+sides = 12
+material = SubResource("neon_cyan")
+
+[node name="AdRing3" type="CSGCylinder3D" parent="Room4Plaza"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.5, 5.2, -54.5)
+radius = 1.48
+height = 0.12
+sides = 12
+material = SubResource("neon_magenta")
+
+[node name="NeonSouth" type="CSGBox3D" parent="Room4Plaza"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.5, 5.6, -42.48)
+size = Vector3(24, 0.08, 0.04)
+material = SubResource("neon_cyan")
+
+[node name="NeonNorth" type="CSGBox3D" parent="Room4Plaza"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.5, 5.6, -66.48)
+size = Vector3(24, 0.08, 0.04)
+material = SubResource("neon_magenta")
+
+[node name="Screen" type="CSGBox3D" parent="Room4Plaza"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.5, 3.2, -66.48)
+size = Vector3(8, 3, 0.04)
+material = SubResource("screen")
+
+[node name="CeilingLight" type="CSGBox3D" parent="Room5ServerHall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 46.25, 2.98, -54.5)
+size = Vector3(12, 0.04, 0.1)
+material = SubResource("neon_cyan")
+
+[node name="StageEdge" type="CSGBox3D" parent="Room6Club"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.5, 1.22, -86.48)
+size = Vector3(16, 0.06, 0.06)
+material = SubResource("neon_magenta")
+
+[node name="LedWall" type="CSGBox3D" parent="Room6Club"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.5, 4.2, -92.48)
+size = Vector3(12, 4, 0.04)
+material = SubResource("screen")
+
+[node name="NeonWest" type="CSGBox3D" parent="Room6Club"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 38.52, 6.6, -82.5)
+size = Vector3(0.04, 0.08, 20)
+material = SubResource("neon_cyan")
+
+[node name="NeonEast" type="CSGBox3D" parent="Room6Club"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 62.48, 6.6, -82.5)
+size = Vector3(0.04, 0.08, 20)
+material = SubResource("neon_cyan")
+
+[node name="NeonSouth" type="CSGBox3D" parent="Room6Club"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.5, 6.6, -72.52)
+size = Vector3(24, 0.08, 0.04)
+material = SubResource("neon_magenta")
+
+[node name="SpeakerCone" type="CSGBox3D" parent="Room6Club"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 40.62, 2.6, -76)
+size = Vector3(0.04, 0.6, 0.6)
+material = SubResource("neon_red")

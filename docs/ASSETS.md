@@ -4,7 +4,8 @@
 |---|---|---|---|---|---|
 | `assets/textures/placeholder_wall.png` | 仮の壁 | 自作（AIが書いたスクリプトで描画） | 自社 | あり | 試験用の部屋 |
 | `assets/textures/placeholder_floor.png` | 仮の床 | 同上 | 自社 | あり | 試験用の部屋 |
-| `assets/sprites/placeholder_*.png` | 発射炎、的、敵の弾、気付きの印、回復の瓶、弾の箱、スキルの印2種 | 自作（AIが書いた `tools/generate_placeholders.gd` で描画） | 自社 | あり | 発射炎、試験用の的、拾う物、スキルの台 |
+| `assets/textures/city_*.png` | 1人用のステージ (サイバーパンクの裏街) の壁、床、貨物コンテナ、サーバーの棚、大きな画面 | 自作（AIが書いた `tools/generate_city_textures.gd` で描画） | 自社 | あり | ステージ1 |
+| `assets/sprites/placeholder_*.png` | 発射炎、的、敵の弾、気付きの印、回復の注射器、弾の箱、スキルの印2種 | 自作（AIが書いた `tools/generate_placeholders.gd` で描画） | 自社 | あり | 発射炎、試験用の的、拾う物、スキルの台 |
 | `assets/sounds/placeholder_*.wav` | 仮の効果音20種 | 自作（AIが書いた `tools/generate_placeholders.gd` で合成） | 自社 | あり | 武器、敵、プレイヤー、死亡とクリアの画面、出口 |
 | `assets/sprites/guns/*_view.png`、`*_ads.png`、`*_world.png` | 対戦の銃5種 (拳銃、短機関銃、小銃、散弾銃、狙撃銃) の手元の絵 (腰だめ、撃つ、ポンプ・遊底、弾倉を抜く、入れるの5枚)、のぞき込んだ絵、床に置かれた絵。実在の銃を参考にした架空の銃で、刻印や商標はない | 自作（AIが書いた `tools/generate_guns.gd` と `tools/gun_model.gd` で、箱と円柱の立体を光線で描いて点の絵にした） | 自社 | あり | 対戦と1人用の銃 |
 | `assets/sprites/guns/fists_view.png` | 素手の手元の絵 (構え、殴る、蹴る。指を曲げて握った拳と、蹴り出した靴) | 同上 | 自社 | あり | 対戦の素手 |
