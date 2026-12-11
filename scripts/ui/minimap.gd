@@ -1,7 +1,8 @@
 class_name Minimap
 extends Control
 ## 対戦の画面の左上に出すミニマップ。自分を真ん中に置き、自分の向いている向きを上にして回す。
-## 他の人 (敵) は出さない。拾える落ちている銃は + の印で出す。地形は MapLayout の、足の高さから見た絵 (壁、低い物、床、下の階)。
+## 他の人 (敵) は出さない。拾える落ちている銃は + の印で出す。
+## 自分が撃った向きを黄色い短い線で、撃たれた向きを赤い短い線 (真ん中から離した所) で、しばらく出す。相手の居場所は出さない。地形は MapLayout の、足の高さから見た絵 (壁、低い物、床、下の階)。
 
 const YELLOW: Color = Color("f2c14e")
 const DARK: Color = Color("0a0a12")
@@ -11,6 +12,14 @@ const GUN_COLOR: Color = Color("4fb8a8")
 const GUN_OTHER_LEVEL_COLOR: Color = Color("2b5a58")
 ## 銃の高さが、足の高さからこれ (m) 以上違えば、違う階として暗く出す
 const GUN_LEVEL_GAP: float = 1.5
+## 撃たれた向きの印の色と、真ん中からの距離 (ドット、内側と外側)
+const HURT_COLOR: Color = Color("e8433f")
+const HURT_INNER: float = 9.0
+const HURT_OUTER: float = 15.0
+## 撃った向きの線を、真ん中からこれ (ドット) 離して描き始める (自分の印に重ねない)
+const SHOT_GAP: float = 3.0
+## 同時に出す撃たれた向きの印の数 (古い物から消す)
+const MAX_HURT_MARKS: int = 4
 ## 1m あたりのドット
 const PIXELS_PER_METER: float = 2.0
 ## 自分の印 (上を向いた矢印)。行ごとの [上からの位置, 左端, 幅] (ドット、真ん中から)
@@ -31,11 +40,20 @@ var layout: MapLayout:
 		_textures.clear()
 ## 真ん中に置く人 (自分)
 var player: Player
+## 撃った向きの線を出す時間 (秒) と長さ (m)。撃たれた向きの印を出す時間 (秒)。対戦の設定から入れる
+var shot_time: float = 0.35
+var shot_length: float = 5.0
+var hurt_time: float = 1.5
 
 ## 足の高さの区切りごとに作った絵
 var _textures: Dictionary[float, ImageTexture] = {}
 ## 最後に床に立っていた高さ。跳んでいる間は絵を変えない
 var _level: float = 0.0
+## 最後に撃った向き (世界の xz、長さ1) と、線が消えるまでの時間
+var _shot_direction: Vector2 = Vector2.ZERO
+var _shot_left: float = 0.0
+## 撃たれた向きの印。[撃った相手への向き (世界の xz、長さ1), 消えるまでの時間] の配列
+var _hurts: Array[Array] = []
 
 
 func _init() -> void:
@@ -44,7 +62,12 @@ func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_shot_left = maxf(_shot_left - delta, 0.0)
+	for i: int in range(_hurts.size() - 1, -1, -1):
+		_hurts[i][1] = (_hurts[i][1] as float) - delta
+		if _hurts[i][1] <= 0.0:
+			_hurts.remove_at(i)
 	visible = layout != null and is_instance_valid(player)
 	if not visible:
 		return
@@ -72,6 +95,11 @@ func _draw() -> void:
 		var color: Color = GUN_COLOR if mark[1] else GUN_OTHER_LEVEL_COLOR
 		draw_rect(Rect2(at + Vector2(-1, 0), Vector2(3, 1)), color)
 		draw_rect(Rect2(at + Vector2(0, -1), Vector2(1, 3)), color)
+	var shot: Array[Vector2] = shot_mark()
+	if not shot.is_empty():
+		_draw_pixel_line(shot[0], shot[1], YELLOW)
+	for mark: Array in hurt_marks():
+		_draw_pixel_line(mark[0], mark[1], HURT_COLOR)
 	var center: Vector2 = (size * 0.5).floor()
 	for row: Vector3i in ARROW_ROWS:
 		draw_rect(Rect2(center + Vector2(row.y, row.x), Vector2(row.z, 1)), YELLOW)
@@ -114,3 +142,59 @@ func _texture() -> ImageTexture:
 	if not _textures.has(_level):
 		_textures[_level] = ImageTexture.create_from_image(layout.image(_level))
 	return _textures[_level]
+
+
+## 自分が撃った。今向いている向きに、短い線をしばらく出す (撃つたびに出し直す)。
+func show_shot() -> void:
+	if not is_instance_valid(player):
+		return
+	_shot_direction = Vector2(-sin(player.yaw), -cos(player.yaw))
+	_shot_left = shot_time
+
+
+## 撃たれた。from (撃った相手の世界の xz) への向きに、印をしばらく出す。向きは撃たれた時のまま、自分が回れば一緒に回る。
+func show_hurt(from: Vector2) -> void:
+	if not is_instance_valid(player):
+		return
+	var offset: Vector2 = from - Vector2(player.global_position.x, player.global_position.z)
+	if offset.length() < 0.01:
+		return
+	_hurts.append([offset.normalized(), hurt_time])
+	if _hurts.size() > MAX_HURT_MARKS:
+		_hurts.pop_front()
+
+
+## 撃った向きの線。[始まり, 終わり] (この欄の中の座標)。出していなければ空。
+func shot_mark() -> Array[Vector2]:
+	if _shot_left <= 0.0 or not is_instance_valid(player):
+		return []
+	var direction: Vector2 = _screen_direction(_shot_direction)
+	var start: Vector2 = _center() + direction * SHOT_GAP
+	return [start, start + direction * shot_length * PIXELS_PER_METER]
+
+
+## 撃たれた向きの印。[始まり, 終わり] (この欄の中の座標) の配列。
+func hurt_marks() -> Array[Array]:
+	var marks: Array[Array] = []
+	if not is_instance_valid(player):
+		return marks
+	for hurt: Array in _hurts:
+		var direction: Vector2 = _screen_direction(hurt[0])
+		marks.append([_center() + direction * HURT_INNER, _center() + direction * HURT_OUTER])
+	return marks
+
+
+## 世界の xz の向きが、この欄の中でどちらを向くか (長さ1)。
+func _screen_direction(world: Vector2) -> Vector2:
+	return _world_to_map().basis_xform(world).normalized()
+
+
+func _center() -> Vector2:
+	return (size * 0.5).floor()
+
+
+## 1ドットの線を、にじませずに描く。
+func _draw_pixel_line(from: Vector2, to: Vector2, color: Color) -> void:
+	var steps: int = maxi(ceili(from.distance_to(to)), 1)
+	for i: int in steps + 1:
+		draw_rect(Rect2(from.lerp(to, float(i) / steps).floor(), Vector2.ONE), color)

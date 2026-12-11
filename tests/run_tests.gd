@@ -1382,10 +1382,14 @@ func _test_user_settings() -> void:
 	UserSettings.set_mouse_scale(5.0)
 	_check("マウス感度の倍率は上限で止まる", is_equal_approx(UserSettings.mouse_scale, UserSettings.MOUSE_SCALE_MAX), UserSettings.mouse_scale)
 	UserSettings.set_mouse_scale(1.5)
+	UserSettings.set_ads_mouse_scale(0.5)
+	var normal_factor: float = Player.mouse_factor(0.0, 3.0)
+	var ads_factor: float = Player.mouse_factor(1.0, 3.0)
+	_check("のぞき込み中の感度は、のぞき込んでいる間だけ普段の感度に重なる", is_equal_approx(normal_factor, 1.5) and is_equal_approx(ads_factor, 1.5 * 0.5 / 3.0), [normal_factor, ads_factor])
 	UserSettings.set_left_handed(true)
 	# 保存した設定を、起動し直したつもりで読み直す。
 	UserSettings.load_settings()
-	_check("割り当てとマウス感度は保存され、次の起動でも残る", InputMap.action_has_event(&"jump", _key(KEY_W)) and InputMap.action_has_event(&"move_forward", _key(KEY_K)) and InputMap.action_has_event(&"reload", _mouse(MOUSE_BUTTON_RIGHT)) and is_equal_approx(UserSettings.mouse_scale, 1.5) and UserSettings.left_handed, [UserSettings.key_names(), UserSettings.mouse_scale])
+	_check("割り当てとマウス感度は保存され、次の起動でも残る", InputMap.action_has_event(&"jump", _key(KEY_W)) and InputMap.action_has_event(&"move_forward", _key(KEY_K)) and InputMap.action_has_event(&"reload", _mouse(MOUSE_BUTTON_RIGHT)) and is_equal_approx(UserSettings.mouse_scale, 1.5) and is_equal_approx(UserSettings.ads_mouse_scale, 0.5) and UserSettings.left_handed, [UserSettings.key_names(), UserSettings.mouse_scale, UserSettings.ads_mouse_scale])
 	var player_settings: PlayerSettings = load("res://config/player_settings.tres") as PlayerSettings
 	_check("設定ファイルの基本値は書き換えない", is_equal_approx(player_settings.mouse_sensitivity, 0.1), player_settings.mouse_sensitivity)
 	# 音量: 保存され、音の通り道 (バス) に反映される。0 なら消える。
@@ -1396,7 +1400,7 @@ func _test_user_settings() -> void:
 	var sfx_bus: int = AudioServer.get_bus_index(UserSettings.SFX_BUS)
 	_check("音楽と効果音の音量は保存され、それぞれの通り道に反映される", is_equal_approx(UserSettings.music_volume, 0.3) and UserSettings.sfx_volume == 0.0 and music_bus > 0 and sfx_bus > 0 and is_equal_approx(AudioServer.get_bus_volume_db(music_bus), linear_to_db(0.3)) and AudioServer.is_bus_mute(sfx_bus), [UserSettings.music_volume, UserSettings.sfx_volume])
 	UserSettings.reset_to_defaults()
-	_check("初期設定に戻せる", InputMap.action_has_event(&"jump", _key(KEY_SPACE)) and InputMap.action_has_event(&"move_forward", _key(KEY_W)) and is_equal_approx(UserSettings.mouse_scale, 1.0) and not UserSettings.left_handed, UserSettings.key_names())
+	_check("初期設定に戻せる", InputMap.action_has_event(&"jump", _key(KEY_SPACE)) and InputMap.action_has_event(&"move_forward", _key(KEY_W)) and is_equal_approx(UserSettings.mouse_scale, 1.0) and is_equal_approx(UserSettings.ads_mouse_scale, 1.0) and not UserSettings.left_handed, UserSettings.key_names())
 	_check("初期設定に戻すと、音量も元に戻る", UserSettings.music_volume == 1.0 and UserSettings.sfx_volume == 1.0 and not AudioServer.is_bus_mute(AudioServer.get_bus_index(UserSettings.SFX_BUS)), [UserSettings.music_volume, UserSettings.sfx_volume])
 	_test_sound_buses()
 
@@ -1996,6 +2000,14 @@ func _test_versus_match() -> void:
 	_check("タイトル画面ではタイトルの曲が流れる", title_music.current() == title_music.settings.title and title_music.title_screen, title_music.current())
 	_check("タイトルの背景は動き、対戦の選択画面では文字の後ろを暗く塗る", title.backdrop.time > 0.2 and title.backdrop.cover.has_area(), [title.backdrop.time, title.backdrop.cover])
 	_check("対戦を選ぶと、遊び方を選ぶ画面になる", title.bots_button.is_visible_in_tree() and title.host_button.is_visible_in_tree() and title.join_button.is_visible_in_tree() and not title.single_button.is_visible_in_tree(), title.bots_button.is_visible_in_tree())
+	var screen: Rect2 = Rect2(Vector2.ZERO, Vector2(320, 180))
+	var preview_rect: Rect2 = title.map_preview.get_global_rect()
+	var overlaps: Array = []
+	for button: Control in [title.bots_button, title.steam_button, title.host_button, title.join_button, title.address_edit]:
+		if button.get_global_rect().intersects(preview_rect):
+			overlaps.append(button.name)
+	var back: Button = title.bots_button.get_parent().get_parent().get_parent().get_child(-1) as Button
+	_check("対戦の選択画面: マップの絵はボタンに重ならず、戻るボタンまで画面に入る", title.map_preview.is_visible_in_tree() and overlaps.is_empty() and screen.encloses(preview_rect) and back != null and screen.encloses(back.get_global_rect()), [overlaps, preview_rect, back.get_global_rect() if back else null])
 	title.character_picker.step(1)
 	_check("対戦の画面でキャラクターを選ぶと、設定に残る", title.character_picker.is_visible_in_tree() and UserSettings.versus_character == 1, UserSettings.versus_character)
 	# 以下は試験場の配置 (銃の名前や位置) を使う。
@@ -2876,7 +2888,38 @@ func _test_minimap() -> void:
 	gun.take(false)
 	_check("ミニマップ: 拾える銃を出し、違う階の銃は暗く、拾われた銃は消す", shown.size() == 2 and shown[1] and upstairs.size() == 2 and not upstairs[1] and found.call().is_empty(), [shown, upstairs])
 	gun.queue_free()
-	for node: Node in [me, minimap]:
+	# 撃った向きと撃たれた向き: 世界の向きのまま残り、自分が回れば一緒に回る。決めた時間で消える。
+	var other: Player = _spawn_versus(Vector3(0, 0.05, 8), false)
+	await _seconds(0.1)
+	var attacks: Array = []
+	me.attacked.connect(func(source: Node3D) -> void:
+		attacks.append(source)
+		minimap.show_hurt(Vector2(source.global_position.x, source.global_position.z))
+	)
+	me.yaw = 0.0
+	minimap.shot_time = 0.3
+	minimap.shot_length = 5.0
+	minimap.hurt_time = 0.6
+	minimap.show_shot()
+	me.take_damage(1, other)
+	me.take_damage(1, me)
+	var shot_before: Array[Vector2] = minimap.shot_mark()
+	var hurt_before: Array[Array] = minimap.hurt_marks()
+	me.yaw = PI / 2.0
+	var shot_turned: Array[Vector2] = minimap.shot_mark()
+	var hurt_turned: Array[Array] = minimap.hurt_marks()
+	var shot_ok: bool = shot_before.size() == 2 and shot_before[0].is_equal_approx(Vector2(24, 21)) and shot_before[1].is_equal_approx(Vector2(24, 11)) and shot_turned.size() == 2 and shot_turned[1].is_equal_approx(Vector2(37, 24))
+	_check("ミニマップ: 撃った向きに短い線を出し、自分が回ると線も回る", shot_ok, [shot_before, shot_turned])
+	# 相手は右にいる (着地で少しずれるので、向きは大まかに比べる)。90度左を向くと、後ろ (下) になる。
+	var toward: Callable = func(marks: Array[Array], expected: Vector2) -> bool:
+		return marks.size() == 1 and ((marks[0][0] as Vector2) - Vector2(24, 24)).normalized().dot(expected) > 0.95 and is_equal_approx((marks[0][0] as Vector2).distance_to(Vector2(24, 24)), Minimap.HURT_INNER)
+	var hurt_ok: bool = toward.call(hurt_before, Vector2.RIGHT) and toward.call(hurt_turned, Vector2.DOWN)
+	_check("ミニマップ: 撃たれた向きに印を出す (自分の弾では出さない)", hurt_ok and attacks == [other], [hurt_before, hurt_turned, attacks])
+	await _seconds(0.4)
+	var shot_gone: bool = minimap.shot_mark().is_empty() and minimap.hurt_marks().size() == 1
+	await _seconds(0.3)
+	_check("ミニマップ: 撃った線と撃たれた印は、決めた時間で消える", shot_gone and minimap.hurt_marks().is_empty(), [shot_gone, minimap.hurt_marks()])
+	for node: Node in [me, other, minimap]:
 		node.queue_free()
 	await _seconds(0.1)
 

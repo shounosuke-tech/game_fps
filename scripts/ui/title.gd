@@ -11,8 +11,6 @@ const BUTTON_WIDTH: int = 140
 const LOGO: Texture2D = preload("res://assets/sprites/logo.png")
 ## 対戦の選択画面で、背景を暗く塗る範囲
 const VERSUS_COVER: Rect2i = Rect2i(36, 0, 248, 180)
-## 対戦の選択画面で、マップの小さな絵を出す所 (マップ選びの右下、ボタンの右)
-const MAP_PREVIEW_AT: Vector2 = Vector2(234, 88)
 
 var single_button: Button
 var versus_button: Button
@@ -99,6 +97,8 @@ func _page() -> VBoxContainer:
 
 func _build_versus_page() -> void:
 	var page: VBoxContainer = _page()
+	# 欄が多いので、間を詰めて「戻る」まで画面に収める。
+	page.add_theme_constant_override("separation", 3)
 	_versus_page = page
 	page.hide()
 	var heading: Label = Label.new()
@@ -116,25 +116,32 @@ func _build_versus_page() -> void:
 	VersusHud.fill_options(map_picker, bots_picker, versus.maps, UserSettings.versus_map, UserSettings.versus_bots)
 	map_picker.changed.connect(UserSettings.set_versus_map)
 	map_preview = MapPreview.new()
-	map_preview.position = MAP_PREVIEW_AT
-	map_preview.hide()
-	add_child(map_preview)
+	map_preview.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	map_preview.show_map(versus.maps[map_picker.index] if not versus.maps.is_empty() else null)
 	map_picker.changed.connect(func(index: int) -> void: map_preview.show_map(versus.maps[index]))
 	bots_picker.changed.connect(UserSettings.set_versus_bots)
 	page.add_child(options)
-	bots_button = _button(page, "TITLE_WITH_BOTS")
+	# 始め方のボタンを縦に並べ、その右にマップの小さな絵を置く (ボタンに重ならないように)。
+	var lower: HBoxContainer = HBoxContainer.new()
+	lower.alignment = BoxContainer.ALIGNMENT_CENTER
+	lower.add_theme_constant_override("separation", 6)
+	page.add_child(lower)
+	var column: VBoxContainer = VBoxContainer.new()
+	column.add_theme_constant_override("separation", 3)
+	lower.add_child(column)
+	lower.add_child(map_preview)
+	bots_button = _button(column, "TITLE_WITH_BOTS")
 	bots_button.pressed.connect(_start_versus.bind(VersusMain.Mode.OFFLINE))
-	steam_button = _button(page, "TITLE_HOST_STEAM")
+	steam_button = _button(column, "TITLE_HOST_STEAM")
 	steam_button.pressed.connect(_start_versus.bind(VersusMain.Mode.HOST, VersusMain.Transport.STEAM))
 	# Steam が動いていなければ押せない。
 	steam_button.disabled = not SteamLink.started
-	host_button = _button(page, "TITLE_HOST")
+	host_button = _button(column, "TITLE_HOST")
 	host_button.pressed.connect(_start_versus.bind(VersusMain.Mode.HOST))
 	var row: HBoxContainer = HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 4)
-	page.add_child(row)
+	column.add_child(row)
 	address_edit = LineEdit.new()
 	address_edit.text = VersusMain.next_address
 	address_edit.placeholder_text = "TITLE_ADDRESS"
@@ -153,7 +160,6 @@ func _show_versus(show: bool) -> void:
 	backdrop.cover = VERSUS_COVER if show else Rect2i()
 	_main_page.visible = not show
 	_versus_page.visible = show
-	map_preview.visible = show
 	if show:
 		bots_button.grab_focus.call_deferred()
 	else:

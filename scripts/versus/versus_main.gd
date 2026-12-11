@@ -124,6 +124,9 @@ func _ready() -> void:
 	_hud.start_requested.connect(_start_match)
 	_hud.invite_requested.connect(func() -> void: SteamLink.invite(lobby_id))
 	_hud.character_picker.setup(settings.characters)
+	_hud.minimap.shot_time = settings.minimap_shot_time
+	_hud.minimap.shot_length = settings.minimap_shot_length
+	_hud.minimap.hurt_time = settings.minimap_hurt_time
 	_hud.character_picker.changed.connect(func(_index: int) -> void: send_character())
 	map_index = _built_in_map_index()
 	_collect_map_guns()
@@ -290,11 +293,13 @@ func _add_player(slot: int, owner: int, character_index: int = 0) -> Player:
 	if mine:
 		local_player = player
 		my_slot = slot
+		player.weapon.fired.connect(_hud.minimap.show_shot)
 	# ダメージを受けたら回復を待ち直す。自分が撃つか殴ると、生き返った直後の守りは終わる。
 	player.damaged.connect(regen.reset)
 	player.weapon.fired.connect(func() -> void: player.protected_left = 0.0)
 	if mode != Mode.CLIENT:
 		player.died.connect(_on_player_died.bind(player))
+		player.attacked.connect(_on_attacked.bind(slot))
 	if mode == Mode.HOST:
 		player.weapon.fired.connect(_on_fired.bind(slot))
 		player.weapon.pushed.connect(_on_pushed)
@@ -925,6 +930,15 @@ func _on_remote_landed(damaged: bool, downed: bool, weak: bool, slot: int) -> vo
 		session.send(owners[slot], "hit", [downed, weak])
 
 
+## 部屋: slot の人が source に撃たれた。撃たれた人の画面のミニマップに、撃った相手への向きを出す。
+func _on_attacked(source: Node3D, slot: int) -> void:
+	var from: Vector2 = Vector2(source.global_position.x, source.global_position.z)
+	if players[slot] == local_player:
+		_hud.minimap.show_hurt(from)
+	elif mode == Mode.HOST and owners[slot] != BOT_OWNER:
+		session.send(owners[slot], "hurt_from", [from.x, from.y])
+
+
 func _on_fired(slot: int) -> void:
 	for peer: int in session.peers():
 		if peer != owners[slot]:
@@ -1061,6 +1075,8 @@ func _on_message(from: int, kind: String, data: Variant) -> void:
 		"hit":
 			if local_player:
 				local_player.weapon.confirm_hit(bool(data[0]), bool(data[1]))
+		"hurt_from":
+			_hud.minimap.show_hurt(Vector2(float(data[0]), float(data[1])))
 		"drop":
 			_make_drop(int(data[0]), data[1])
 		"drop_taken":

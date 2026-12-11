@@ -26,6 +26,7 @@ var _keys_page: VBoxContainer
 var _resume_button: Button
 var _settings_button: Button
 var _mouse_value: Label
+var _ads_mouse_value: Label
 ## 銃を持つ手 (右、左) を切り替えるボタン
 var _hand_button: Button
 ## 音量の値の表示。"music" と "sfx"
@@ -125,6 +126,7 @@ func _refresh() -> void:
 			button.text = UserSettings.describe(UserSettings.event_of(action))
 			button.remove_theme_color_override("font_color")
 	_mouse_value.text = "%d%%" % roundi(UserSettings.mouse_scale * 100.0)
+	_ads_mouse_value.text = "%d%%" % roundi(UserSettings.ads_mouse_scale * 100.0)
 	_hand_button.text = tr("SETTINGS_HAND_LEFT" if UserSettings.left_handed else "SETTINGS_HAND_RIGHT")
 	if _volume_values.has("music"):
 		_volume_values["music"].text = "%d%%" % roundi(UserSettings.music_volume * 100.0)
@@ -175,20 +177,26 @@ func _build_keys_page() -> VBoxContainer:
 	page.add_child(scroll)
 
 	# マウス感度は、キーの表の空いた最後の欄に置く。
-	grid.add_child(_label("SETTINGS_MOUSE"))
-	var mouse_row: HBoxContainer = _row()
-	var slower: Button = _plain_button("<")
-	slower.pressed.connect(_change_mouse_scale.bind(-UserSettings.MOUSE_SCALE_STEP))
-	mouse_row.add_child(slower)
-	_mouse_value = Label.new()
-	_mouse_value.custom_minimum_size.x = 36
-	_mouse_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_mouse_value.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	mouse_row.add_child(_mouse_value)
-	var faster: Button = _plain_button(">")
-	faster.pressed.connect(_change_mouse_scale.bind(UserSettings.MOUSE_SCALE_STEP))
-	mouse_row.add_child(faster)
-	grid.add_child(mouse_row)
+	# その次に、のぞき込んでいる間の感度 (普段の感度に重ねる倍率)。
+	for ads: bool in [false, true]:
+		grid.add_child(_label("SETTINGS_ADS_MOUSE" if ads else "SETTINGS_MOUSE"))
+		var mouse_row: HBoxContainer = _row()
+		var slower: Button = _plain_button("<")
+		slower.pressed.connect(_change_mouse_scale.bind(ads, -UserSettings.MOUSE_SCALE_STEP))
+		mouse_row.add_child(slower)
+		var value: Label = Label.new()
+		value.custom_minimum_size.x = 36
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		value.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		mouse_row.add_child(value)
+		if ads:
+			_ads_mouse_value = value
+		else:
+			_mouse_value = value
+		var faster: Button = _plain_button(">")
+		faster.pressed.connect(_change_mouse_scale.bind(ads, UserSettings.MOUSE_SCALE_STEP))
+		mouse_row.add_child(faster)
+		grid.add_child(mouse_row)
 
 	# 銃を持つ手。押すたびに右と左が入れ替わる。
 	grid.add_child(_label("SETTINGS_HAND"))
@@ -237,8 +245,11 @@ func _build_keys_page() -> VBoxContainer:
 	return page
 
 
-func _change_mouse_scale(amount: float) -> void:
-	UserSettings.set_mouse_scale(UserSettings.mouse_scale + amount)
+func _change_mouse_scale(ads: bool, amount: float) -> void:
+	if ads:
+		UserSettings.set_ads_mouse_scale(UserSettings.ads_mouse_scale + amount)
+	else:
+		UserSettings.set_mouse_scale(UserSettings.mouse_scale + amount)
 	_refresh()
 
 

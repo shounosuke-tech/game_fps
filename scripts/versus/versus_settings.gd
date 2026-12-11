@@ -38,3 +38,11 @@ extends Resource
 @export_range(0.0, 30.0, 0.5) var regen_delay: float = 5.0
 ## 回復の速さ (1秒あたりの体力)
 @export_range(0.0, 500.0, 1.0) var regen_per_second: float = 40.0
+
+@export_group("ミニマップ")
+## 自分が撃った向きの線を出しておく時間 (秒)
+@export_range(0.05, 3.0, 0.05) var minimap_shot_time: float = 0.35
+## 自分が撃った向きの線の長さ (m)。ミニマップは 1m 2ドット
+@export_range(1.0, 12.0, 0.5) var minimap_shot_length: float = 5.0
+## 撃たれた向きの印を出しておく時間 (秒)
+@export_range(0.1, 5.0, 0.1) var minimap_hurt_time: float = 1.5

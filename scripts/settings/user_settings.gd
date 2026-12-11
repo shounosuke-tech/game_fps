@@ -33,6 +33,8 @@ const ALL_DEVICES: int = -1
 static var path: String = DEFAULT_PATH
 ## マウス感度の倍率。1.0 で基本値のまま。
 static var mouse_scale: float = 1.0
+## のぞき込んでいる間に、さらに掛ける感度の倍率。1.0 なら、拡大した分だけ遅くなるだけ
+static var ads_mouse_scale: float = 1.0
 ## 銃を左手で持つなら true (手元の絵を左右反転する)。初期は右手
 static var left_handed: bool = false
 ## 音楽と効果音の音量 (0: 消す、1: そのまま)
@@ -64,6 +66,7 @@ static func load_settings() -> void:
 		apply_volumes()
 		return
 	mouse_scale = _clamp_scale(float(file.get_value("mouse", "scale", 1.0)))
+	ads_mouse_scale = _clamp_scale(float(file.get_value("mouse", "ads_scale", 1.0)))
 	left_handed = bool(file.get_value("view", "left_handed", false))
 	music_volume = _clamp_volume(float(file.get_value("sound", "music", 1.0)))
 	sfx_volume = _clamp_volume(float(file.get_value("sound", "sfx", 1.0)))
@@ -84,6 +87,7 @@ static func load_settings() -> void:
 static func save_settings() -> void:
 	var file: ConfigFile = ConfigFile.new()
 	file.set_value("mouse", "scale", mouse_scale)
+	file.set_value("mouse", "ads_scale", ads_mouse_scale)
 	file.set_value("view", "left_handed", left_handed)
 	file.set_value("sound", "music", music_volume)
 	file.set_value("sound", "sfx", sfx_volume)
@@ -115,6 +119,7 @@ static func reset_to_defaults() -> void:
 	_remember_defaults()
 	_apply_defaults()
 	mouse_scale = 1.0
+	ads_mouse_scale = 1.0
 	left_handed = false
 	music_volume = 1.0
 	sfx_volume = 1.0
@@ -170,6 +175,11 @@ static func set_versus_bots(count: int) -> void:
 
 static func set_mouse_scale(value: float) -> void:
 	mouse_scale = _clamp_scale(value)
+	save_settings()
+
+
+static func set_ads_mouse_scale(value: float) -> void:
+	ads_mouse_scale = _clamp_scale(value)
 	save_settings()
 
 

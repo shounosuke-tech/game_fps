@@ -3,6 +3,8 @@ extends CharacterBody3D
 
 signal damaged
 signal died
+## 他の人 (source) から、体力が減る攻撃を受けた
+signal attacked(source: Node3D)
 
 ## 段の角にわずかしか重ならないと床の判定が不安定になるため、この距離 (m) だけ余分に踏み込む。
 const STEP_FORWARD: float = 0.05
@@ -284,12 +286,17 @@ func _physics_process(delta: float) -> void:
 
 ## マウスの移動量だけ視点を回す。感度は、基本値にプレイヤーが設定した倍率を掛けたもの。
 func look(mouse_delta: Vector2) -> void:
-	# のぞき込んで拡大している間は、拡大した分だけ回りを遅くし、狙いやすさを保つ。
-	var zoom: float = lerpf(1.0, weapon.settings.ads_zoom, aim_amount)
-	var radians_per_count: float = deg_to_rad(settings.mouse_sensitivity * UserSettings.mouse_scale) / zoom
+	var radians_per_count: float = deg_to_rad(settings.mouse_sensitivity) * mouse_factor(aim_amount, weapon.settings.ads_zoom)
 	var limit: float = deg_to_rad(settings.max_pitch)
 	yaw = wrapf(yaw - mouse_delta.x * radians_per_count, -PI, PI)
 	pitch = clampf(pitch - mouse_delta.y * radians_per_count, -limit, limit)
+
+
+## 感度の基本値に掛ける倍率。プレイヤーが設定した倍率に、のぞき込んでいる割合 (aim) だけ、のぞき込み中の倍率を重ねる。
+## 拡大している間は、拡大した分 (zoom) だけ回りを遅くし、狙いやすさを保つ。
+static func mouse_factor(aim: float, zoom: float) -> float:
+	var ads: float = lerpf(1.0, UserSettings.ads_mouse_scale, aim)
+	return UserSettings.mouse_scale * ads / lerpf(1.0, zoom, aim)
 
 
 ## 撃った反動。視点を degrees 度跳ね上げ、そのうち climb の割合は戻さずに向きそのものを上げる (自分でマウスを下げて戻す)。
@@ -313,6 +320,8 @@ func take_damage(amount: int, source: Node = null) -> bool:
 	if local:
 		_hurt_sound.play()
 	damaged.emit()
+	if source is Node3D and source != self:
+		attacked.emit(source)
 	if health > 0:
 		return false
 	_go_down()

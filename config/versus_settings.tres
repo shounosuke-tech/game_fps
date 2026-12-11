@@ -35,3 +35,6 @@ dropped_gun_time = 30.0
 spawn_protection_time = 2.0
 regen_delay = 5.0
 regen_per_second = 40.0
+minimap_shot_time = 0.35
+minimap_shot_length = 5.0
+minimap_hurt_time = 1.5
