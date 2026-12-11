@@ -103,3 +103,32 @@ extends Resource
 @export_range(0.1, 1.0, 0.05) var ads_move_multiplier: float = 1.0
 ## のぞき込むとスコープの丸い枠を出すなら true
 @export var scope: bool = false
+
+@export_group("熱 (レーザー)")
+## 1発で溜まる熱 (満タンが 1)。0 より大きい銃は、弾を使わず、リロードもしない。熱が満タンになると撃てなくなる
+@export_range(0.0, 1.0, 0.01) var heat_per_shot: float = 0.0
+## 撃つのをやめてから、熱が冷め始めるまでの時間 (秒)
+@export_range(0.0, 2.0, 0.05) var heat_cool_delay: float = 0.25
+## 1秒に冷める熱
+@export_range(0.0, 5.0, 0.05) var heat_cool_per_second: float = 0.6
+## 熱くなりすぎた後、1秒に冷める熱。熱がなくなるまで撃てない
+@export_range(0.01, 5.0, 0.05) var overheat_cool_per_second: float = 0.5
+## 熱くなりすぎたときの音
+@export var overheat_sound: AudioStream
+
+@export_group("跳ね返り")
+## 壁に当たって跳ね返る回数。体に当たると止まる。届く距離 (max_range) は跳ね返った後の道のりも含む
+@export_range(0, 8) var bounces: int = 0
+
+@export_group("光の筋")
+## 撃った弾の通り道に光の筋を出すなら true
+@export var show_beam: bool = false
+@export var beam_color: Color = Color("3fd0d8")
+## 筋の太さ (m) と、消えるまでの時間 (秒)
+@export_range(0.005, 0.2, 0.005) var beam_width: float = 0.04
+@export_range(0.02, 1.0, 0.01) var beam_time: float = 0.12
+
+
+## 熱で撃てる回数を決める銃 (弾を使わない) なら true。
+func uses_heat() -> bool:
+	return heat_per_shot > 0.0

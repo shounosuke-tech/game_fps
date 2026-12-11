@@ -6,6 +6,8 @@
 [ext_resource type="Resource" path="res://config/weapons/rifle.tres" id="rifle"]
 [ext_resource type="Resource" path="res://config/weapons/shotgun.tres" id="shotgun"]
 [ext_resource type="Resource" path="res://config/weapons/sniper.tres" id="sniper"]
+[ext_resource type="Resource" path="res://config/weapons/laser.tres" id="laser"]
+[ext_resource type="Resource" path="res://config/weapons/ricochet.tres" id="ricochet"]
 [ext_resource type="Resource" path="res://config/maps/arena.tres" id="m_arena"]
 [ext_resource type="Resource" path="res://config/maps/alley.tres" id="m_alley"]
 [ext_resource type="Resource" path="res://config/maps/rooftop.tres" id="m_rooftop"]
@@ -26,7 +28,7 @@ spawn_reserve = 28
 player_health = 200
 maps = Array[Resource]([ExtResource("m_alley"), ExtResource("m_rooftop"), ExtResource("m_arena")])
 characters = Array[Resource]([ExtResource("c_runner"), ExtResource("c_bruiser"), ExtResource("c_glitch"), ExtResource("c_viper"), ExtResource("c_medic"), ExtResource("c_android")])
-weapons = Array[Resource]([ExtResource("handgun"), ExtResource("smg"), ExtResource("rifle"), ExtResource("shotgun"), ExtResource("sniper")])
+weapons = Array[Resource]([ExtResource("handgun"), ExtResource("smg"), ExtResource("rifle"), ExtResource("shotgun"), ExtResource("sniper"), ExtResource("laser"), ExtResource("ricochet")])
 gun_respawn_time = 20.0
 dropped_gun_time = 30.0
 spawn_protection_time = 2.0

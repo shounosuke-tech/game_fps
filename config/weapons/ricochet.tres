@@ -1,0 +1,47 @@
+[gd_resource type="Resource" script_class="WeaponSettings" format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon/weapon_settings.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/ricochet_view.png" id="view"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/ricochet_ads.png" id="ads"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/ricochet_world.png" id="world"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/shoot_ricochet.wav" id="shoot"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/mag_out.wav" id="mag_out"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/mag_in.wav" id="mag_in"]
+
+[resource]
+script = ExtResource("1")
+name_key = "WEAPON_RICOCHET"
+view_texture = ExtResource("view")
+view_frames = 5
+ads_texture = ExtResource("ads")
+muzzle_point = Vector2(175, 109)
+ads_muzzle_point = Vector2(160, 106)
+eject_point = Vector2(203, 112)
+world_texture = ExtResource("world")
+shoot_sound = ExtResource("shoot")
+mag_out_sound = ExtResource("mag_out")
+mag_in_sound = ExtResource("mag_in")
+damage = 45
+weak_point_multiplier = 1.5
+shots_per_second = 2.5
+magazine_size = 6
+start_reserve = 18
+max_reserve = 36
+pickup_ammo = 6
+reload_time = 1.8
+max_range = 80.0
+fire_buffer_time = 0.12
+draw_time = 0.4
+hip_spread = 1.0
+ads_spread = 0.3
+recoil_angle = 3.0
+recoil_recovery_time = 0.12
+gun_kick = 12.0
+ads_zoom = 1.5
+ads_time = 0.13
+ads_recoil_multiplier = 0.5
+bounces = 3
+show_beam = true
+beam_color = Color(0.941, 0.353, 0.816, 1)
+beam_width = 0.05
+beam_time = 0.25

@@ -27,6 +27,9 @@ const AMMO_GAP: int = 2
 const SPEED_POSITION: Vector2 = Vector2(8, 150)
 ## 弾倉の弾を1発ずつの絵で描く上限。これより多い銃は数字で示す
 const MAX_ROUND_ICONS: int = 10
+## 熱の棒の幅 (ドット) と、黄色にする熱
+const HEAT_BAR_WIDTH: int = 44
+const HEAT_WARNING: float = 0.7
 ## スコープをのぞいたとき、丸い窓の半径 (ドット)
 const SCOPE_RADIUS: int = 80
 
@@ -121,6 +124,9 @@ func _draw_slots() -> void:
 
 ## 弾倉と予備の弾。少ない弾倉は1発ずつの絵で、多い弾倉は数字で示す。
 func _draw_ammo(state: WeaponState) -> void:
+	if weapon.settings.uses_heat():
+		_draw_heat(state)
+		return
 	# 「弾倉 / 予備」の順に、ひとまとまりで右寄せにする。
 	var size_max: int = weapon.settings.magazine_size
 	var empty_color: Color = RED if state.ammo == 0 else DIM
@@ -141,6 +147,19 @@ func _draw_ammo(state: WeaponState) -> void:
 	_draw_text("/", Vector2(reserve_left - AMMO_GAP, AMMO_TOP), DIM)
 	# 予備の弾が尽きたら赤。
 	_draw_number(state.reserve, Vector2(AMMO_RIGHT, AMMO_TOP), RED if state.reserve == 0 else CREAM)
+
+
+## 熱で撃つ銃の、熱の棒。熱くなるほど黄、赤になり、熱くなりすぎて撃てない間は点滅する。
+func _draw_heat(state: WeaponState) -> void:
+	var at: Vector2 = Vector2(AMMO_RIGHT - HEAT_BAR_WIDTH, AMMO_TOP)
+	draw_rect(Rect2(at - Vector2(2, 2), Vector2(HEAT_BAR_WIDTH + 4, 14)), DIM)
+	draw_rect(Rect2(at - Vector2.ONE, Vector2(HEAT_BAR_WIDTH + 2, 12)), DARK)
+	var color: Color = TEAL
+	if state.overheated:
+		color = RED if int(Time.get_ticks_msec() / 150) % 2 == 0 else DIM
+	elif state.heat >= HEAT_WARNING:
+		color = YELLOW
+	draw_rect(Rect2(at, Vector2(roundf(HEAT_BAR_WIDTH * state.heat), 10)), color)
 
 
 ## 今の水平の速さを、小数1桁で描く。

@@ -46,6 +46,11 @@ func stop() -> void:
 	set_process(false)
 
 
+## 場面を離れる (ゲームを終える) ときに止める。鳴ったまま終えると、音の再生が残り、終了時に漏れの警告が出る。
+func _exit_tree() -> void:
+	stop()
+
+
 ## 今大きく鳴っている曲 (テストと確認のため)。
 func current() -> AudioStream:
 	return settings.combat if _blend >= 0.5 else settings.explore

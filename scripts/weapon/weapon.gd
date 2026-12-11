@@ -49,6 +49,10 @@ const ADS_SHIFT: Vector2 = Vector2(-30, 40)
 const ADS_RISE: float = 50.0
 ## 左利きの設定で、手元の画面を左右反転する変換
 const MIRROR: Transform2D = Transform2D(Vector2(-1, 0), Vector2(0, 1), Vector2(320, 0))
+## 光の筋の始まりを、目から前、右、下へずらす量 (m)
+const MUZZLE_AHEAD: float = 0.45
+const MUZZLE_SIDE: float = 0.12
+const MUZZLE_DROP: float = 0.12
 
 ## 最初に持つ銃。生き返ったときも、この銃だけを持つ
 @export var start_settings: WeaponSettings
@@ -159,6 +163,8 @@ func _physics_process(delta: float) -> void:
 	match state.advance(delta, held and settings.automatic):
 		WeaponState.FireResult.FIRED:
 			_fire()
+			if state.overheated and settings.overheat_sound:
+				_play_stream(settings.overheat_sound)
 		WeaponState.FireResult.EMPTY:
 			_play(_empty_sound)
 			reload()
@@ -420,14 +426,17 @@ func _fire() -> void:
 	var touched: bool = false
 	for pellet: int in settings.pellets:
 		var direction: Vector3 = Ballistics.spread_direction(aim, spread, Ballistics.seed_for(state.shots_fired, pellet))
-		var hit: Dictionary = _resolve(from, from + direction * settings.max_range)
-		if hit.is_empty():
-			continue
-		touched = true
-		var result: Array[bool] = _land(hit, from)
-		damaged = damaged or result[0]
-		downed = downed or result[1]
-		weak = weak or result[2]
+		var path: Array[Dictionary] = Ballistics.trace(_resolve, from, direction, settings.max_range, settings.bounces, _is_body)
+		_show_beam(path)
+		for segment: Dictionary in path:
+			var hit: Dictionary = segment["hit"]
+			if hit.is_empty():
+				continue
+			touched = true
+			var result: Array[bool] = _land(hit, segment["distance"])
+			damaged = damaged or result[0]
+			downed = downed or result[1]
+			weak = weak or result[2]
 	fire_shown.emit(settings, Melee.NONE)
 	fired.emit()
 
@@ -470,6 +479,12 @@ func show_remote_fire(gun: WeaponSettings, melee: Melee = Melee.NONE) -> void:
 	_shoot_sound_3d.stream = gun.shoot_sound if gun.shoot_sound else _default_shoot
 	_shoot_sound_3d.play()
 	_flash_left = FLASH_TIME
+	if gun.show_beam:
+		# 撃った人の向きで、壁だけに当てて跳ね返りを計算し、筋を見せる (散り方は省く)。
+		var cast_world: Callable = func(from: Vector3, to: Vector3) -> Dictionary:
+			return cast(from, to, Player.WORLD_MASK)
+		var path: Array[Dictionary] = Ballistics.trace(cast_world, _player.eye_position(), _player.aim_direction(), gun.max_range, gun.bounces, _is_body)
+		_show_beam(path, gun)
 
 
 ## 通信: 部屋が「当たった」と知らせてきたとき、当たった音と照準の印を出す。
@@ -490,8 +505,8 @@ func _feedback(damaged: bool, downed: bool, weak: bool) -> void:
 	shot_landed.emit(damaged, downed, weak)
 
 
-## 1粒の弾が当たった。威力を与え、当たった跡を出す。[damaged, downed, weak] を返す。
-func _land(hit: Dictionary, from: Vector3) -> Array[bool]:
+## 1粒の弾が当たった。distance は撃った所からの道のり (跳ね返りを含む)。威力を与え、当たった跡を出す。[damaged, downed, weak] を返す。
+func _land(hit: Dictionary, distance: float) -> Array[bool]:
 	var collider: Object = hit["collider"]
 	# 生き返った直後で守られている相手は、壁と同じ扱いにする (当たった印を出さない)。
 	var damaged: bool = collider.has_method("take_damage") and not _is_protected(collider)
@@ -499,7 +514,7 @@ func _land(hit: Dictionary, from: Vector3) -> Array[bool]:
 	var hitbox: Hitbox = collider as Hitbox
 	var weak: bool = hitbox != null and hitbox.is_weak_point
 	if damaged:
-		var multiplier: float = Ballistics.falloff(settings, from.distance_to(hit["position"]))
+		var multiplier: float = Ballistics.falloff(settings, distance)
 		if weak:
 			multiplier *= Skill.weak_point_multiplier(
 				settings.weak_point_multiplier, _player.skill, _player.skill_settings
@@ -572,6 +587,36 @@ func _player_of(collider: Object) -> Player:
 	if collider is Hitbox:
 		return (collider as Node).owner as Player
 	return collider as Player
+
+
+## 弾が当たると止まる物 (人や敵の体)。壁なら跳ね返る。
+func _is_body(collider: Object) -> bool:
+	return _player_of(collider) != null or collider.has_method("take_damage")
+
+
+## 弾の通り道に光の筋を出す (光の筋を出す銃だけ)。最初の区間は、目ではなく銃口のあたりから出す。
+func _show_beam(path: Array[Dictionary], gun: WeaponSettings = null) -> void:
+	if gun == null:
+		gun = settings
+	if not gun.show_beam or path.is_empty():
+		return
+	for index: int in path.size():
+		var from: Vector3 = path[index]["from"]
+		if index == 0:
+			from = _muzzle_position(from, path[0]["to"])
+		Beam.spawn(self, from, path[index]["to"], gun.beam_color, gun.beam_width, gun.beam_time)
+
+
+## 目の位置 eye から target を撃ったときの、銃口のあたりの位置 (筋の始まり)。手元の銃と同じく右下にずらす。
+func _muzzle_position(eye: Vector3, target: Vector3) -> Vector3:
+	var aim: Vector3 = eye.direction_to(target)
+	var side: Vector3 = aim.cross(Vector3.UP)
+	if side.is_zero_approx():
+		return eye + aim * MUZZLE_AHEAD
+	side = side.normalized()
+	var up: Vector3 = side.cross(aim).normalized()
+	var hand: float = -1.0 if _player.local and UserSettings.left_handed else 1.0
+	return eye + aim * MUZZLE_AHEAD + side * MUZZLE_SIDE * hand - up * MUZZLE_DROP
 
 
 func _is_protected(collider: Object) -> bool:

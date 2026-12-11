@@ -1,0 +1,48 @@
+[gd_resource type="Resource" script_class="WeaponSettings" format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon/weapon_settings.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/laser_view.png" id="view"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/laser_ads.png" id="ads"]
+[ext_resource type="Texture2D" path="res://assets/sprites/guns/laser_world.png" id="world"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/shoot_laser.wav" id="shoot"]
+[ext_resource type="AudioStream" path="res://assets/sounds/guns/overheat.wav" id="overheat"]
+
+[resource]
+script = ExtResource("1")
+name_key = "WEAPON_LASER"
+view_texture = ExtResource("view")
+view_frames = 5
+ads_texture = ExtResource("ads")
+muzzle_point = Vector2(171, 104)
+ads_muzzle_point = Vector2(160, 102)
+eject_point = Vector2(200, 117)
+world_texture = ExtResource("world")
+shoot_sound = ExtResource("shoot")
+damage = 18
+weak_point_multiplier = 1.5
+shots_per_second = 8.0
+automatic = true
+magazine_size = 1
+start_reserve = 0
+max_reserve = 0
+pickup_ammo = 0
+max_range = 120.0
+fire_buffer_time = 0.05
+draw_time = 0.4
+hip_spread = 0.4
+ads_spread = 0.0
+recoil_angle = 0.35
+recoil_recovery_time = 0.08
+gun_kick = 3.0
+ads_zoom = 1.8
+ads_time = 0.15
+ads_recoil_multiplier = 0.6
+heat_per_shot = 0.07
+heat_cool_delay = 0.25
+heat_cool_per_second = 0.6
+overheat_cool_per_second = 0.5
+overheat_sound = ExtResource("overheat")
+show_beam = true
+beam_color = Color(0.247, 0.816, 0.847, 1)
+beam_width = 0.04
+beam_time = 0.1

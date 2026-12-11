@@ -109,7 +109,7 @@ func _pick_goal() -> void:
 	_has_goal = true
 	_roam_left = settings.roam_time
 	var state: WeaponState = _player.weapon.state
-	if state.ammo + state.reserve < LOW_AMMO:
+	if not _player.weapon.settings.uses_heat() and state.ammo + state.reserve < LOW_AMMO:
 		var nearest: Node3D = null
 		for node: Node in get_tree().get_nodes_in_group("pickups"):
 			var pickup: Node3D = node as Node3D

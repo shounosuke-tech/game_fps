@@ -15,11 +15,17 @@ var reserve: int
 var reload_left: float = 0.0
 ## これまでに撃った数。弾のばらつきの乱数の種に使い、部屋と参加者で同じ散り方にする
 var shots_fired: int = 0
+## 熱 (0〜1)。熱で撃つ銃だけが使う
+var heat: float = 0.0
+## 熱くなりすぎて、冷めるまで撃てない間 true
+var overheated: bool = false
 
 var _settings: WeaponSettings
 var _cooldown: float = 0.0
 var _buffer_left: float = -1.0
 var _reload_total: float = 1.0
+## 最後に撃ってからの時間 (秒)。熱が冷め始めるのを決める
+var _since_shot: float = 0.0
 
 
 func _init(settings: WeaponSettings) -> void:
@@ -60,7 +66,7 @@ func cancel_reload() -> void:
 
 ## リロードを始められたら true を返す。
 func start_reload() -> bool:
-	if is_reloading() or ammo >= _settings.magazine_size or reserve <= 0:
+	if _settings.uses_heat() or is_reloading() or ammo >= _settings.magazine_size or reserve <= 0:
 		return false
 	_reload_total = _settings.reload_time
 	if ammo == 0 and not _settings.reload_one_by_one:
@@ -75,6 +81,7 @@ func start_reload() -> bool:
 func advance(delta: float, held: bool = false) -> FireResult:
 	# 撃てるまでの残り。連射の間隔が更新の間隔で割り切れなくても速さが変わらないよう、1回分の端数は持ち越す。
 	_cooldown -= delta
+	_advance_heat(delta)
 	# 1発ずつ込める銃は、弾が残っていれば、撃とうとした時点で込めるのをやめる。
 	if _settings.reload_one_by_one and is_reloading() and (_buffer_left >= 0.0 or held) and ammo > 0:
 		reload_left = 0.0
@@ -94,8 +101,13 @@ func advance(delta: float, held: bool = false) -> FireResult:
 	var wants: bool = _buffer_left >= 0.0 or (held and ammo > 0)
 	if wants and not is_reloading() and _cooldown <= COOLDOWN_EPSILON:
 		_buffer_left = -1.0
-		if ammo > 0:
-			ammo -= 1
+		if _settings.uses_heat() and overheated:
+			return FireResult.NONE
+		if _settings.uses_heat() or ammo > 0:
+			if _settings.uses_heat():
+				_add_heat()
+			else:
+				ammo -= 1
 			shots_fired += 1
 			# 撃ち続けているときだけ端数を持ち越す。しばらく撃っていなければ持ち越さない。
 			var carry: float = _cooldown if _cooldown > -delta else 0.0
@@ -109,3 +121,23 @@ func advance(delta: float, held: bool = false) -> FireResult:
 
 func get_settings() -> WeaponSettings:
 	return _settings
+
+
+## 熱を冷ます。熱くなりすぎた後は、熱がなくなるまで撃てない。
+func _advance_heat(delta: float) -> void:
+	if not _settings.uses_heat():
+		return
+	_since_shot += delta
+	if overheated:
+		heat = maxf(heat - _settings.overheat_cool_per_second * delta, 0.0)
+		overheated = heat > 0.0
+	elif _since_shot >= _settings.heat_cool_delay:
+		heat = maxf(heat - _settings.heat_cool_per_second * delta, 0.0)
+
+
+func _add_heat() -> void:
+	_since_shot = 0.0
+	heat = minf(heat + _settings.heat_per_shot, 1.0)
+	if heat >= 1.0 - COOLDOWN_EPSILON:
+		heat = 1.0
+		overheated = true

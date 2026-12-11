@@ -16,6 +16,11 @@ const MATERIALS: Dictionary = {
 	"glove": [Color("0a0a12"), Color("2b2440"), Color("544a78"), Color("7a70a0")],
 	"shell": [Color("6e1c1a"), Color("a82e2a"), Color("e8433f"), Color("f08070")],
 	"lens": [Color("0a0a12"), Color("2b5a58"), Color("4fb8a8"), Color("f4f0e0")],
+	"silver": [Color("2a2734"), Color("6e6a7a"), Color("b0acbc"), Color("f4f0e0")],
+	# 光る部品は暗い面でも暗くしない (明るい2色だけ)
+	"glow_cyan": [Color("3fd0d8"), Color("3fd0d8"), Color("b0f4f4"), Color("b0f4f4")],
+	"glow_pink": [Color("f05ad0"), Color("f05ad0"), Color("f8a8e8"), Color("f8a8e8")],
+	"glow_red": [Color("e8433f"), Color("e8433f"), Color("f08070"), Color("f08070")],
 }
 const OUTLINE: Color = Color("0a0a12")
 ## 光の向き (カメラから見た向き。左上の手前から当たる)

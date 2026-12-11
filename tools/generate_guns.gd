@@ -27,7 +27,7 @@ const NEAR: float = 0.09
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(DIR)
-	for gun: String in ["handgun", "smg", "rifle", "shotgun", "sniper"]:
+	for gun: String in ["handgun", "smg", "rifle", "shotgun", "sniper", "laser", "ricochet"]:
 		_make_gun(gun)
 	_make_fists()
 	_make_casings()
@@ -51,6 +51,10 @@ func _hip(gun: String) -> Array:
 			return [Vector3(0.115, -0.135, -0.32), Vector3(6, 2, -7)]
 		"sniper":
 			return [Vector3(0.115, -0.15, -0.32), Vector3(6, 2, -7)]
+		"laser":
+			return [Vector3(0.115, -0.14, -0.32), Vector3(6, 2, -7)]
+		"ricochet":
+			return [Vector3(0.105, -0.135, -0.28), Vector3(7, 2, -7)]
 	return []
 
 
@@ -73,6 +77,10 @@ func _ads(gun: String) -> Array:
 			return [0.066, 0.1]
 		"sniper":
 			return [0.085, 0.1]
+		"laser":
+			return [0.093, 0.12]
+		"ricochet":
+			return [0.092, 0.12]
 	return []
 
 
@@ -89,6 +97,10 @@ func _points(gun: String) -> Array:
 			return [Vector3(0.7, 0.05, 0), Vector3(0.08, 0.04, 0.017)]
 		"sniper":
 			return [Vector3(0.76, 0.03, 0), Vector3(0.07, 0.045, 0.017)]
+		"laser":
+			return [Vector3(0.5, 0.035, 0), Vector3(0.1, 0.05, 0.02)]
+		"ricochet":
+			return [Vector3(0.33, 0.035, 0), Vector3(0.1, 0.07, 0.025)]
 	return []
 
 
@@ -143,6 +155,10 @@ func _build(gun: String, frame: String, hands: bool) -> GunModel:
 			return _shotgun(frame, hands)
 		"sniper":
 			return _sniper(frame, hands)
+		"laser":
+			return _laser(frame, hands)
+		"ricochet":
+			return _ricochet(frame, hands)
 	return GunModel.new()
 
 
@@ -406,6 +422,84 @@ func _sniper(frame: String, hands: bool) -> GunModel:
 ## degrees は (拳の軸のひねり, 内側へ向ける角度, 上へ向ける角度)。
 ## side は右手なら 1、左手なら -1 (親指の側を反対にする)。
 ## 指4本は、付け根の関節、曲げた中ほど、握り込んだ先の3つに分けて、指の間に線が出るようにする。
+## 未来の銃: レーザー。銀の本体、銃身に水色に光る輪、下に光る電池。弾倉はなく、リロードしない。
+func _laser(frame: String, hands: bool) -> GunModel:
+	var m: GunModel = GunModel.new()
+	m.box("metal", Vector3(0.08, 0.035, 0), Vector3(0.34, 0.06, 0.04))
+	m.box("silver", Vector3(0.18, 0.066, 0), Vector3(0.1, 0.004, 0.03))
+	m.box("black", Vector3(0.08, 0.035, 0.021), Vector3(0.26, 0.012, 0.002))
+	m.box("black", Vector3(0.05, 0.07, 0), Vector3(0.2, 0.01, 0.024))
+	# 光の照準器: 枠ののぞき窓の奥に赤い点
+	m.box("black", Vector3(0.03, 0.078, 0), Vector3(0.05, 0.006, 0.032))
+	for side: float in [-1.0, 1.0]:
+		m.box("black", Vector3(0.03, 0.094, side * 0.014), Vector3(0.05, 0.028, 0.004))
+	m.box("black", Vector3(0.03, 0.11, 0), Vector3(0.05, 0.004, 0.032))
+	m.box("glow_red", Vector3(0.056, 0.093, 0), Vector3(0.002, 0.004, 0.004))
+	# 銃身の覆いと、光る輪、先の発光口
+	m.cylinder("metal", Vector3(0.37, 0.035, 0), 0.24, 0.022)
+	for i: int in 4:
+		m.cylinder("glow_cyan", Vector3(0.28 + i * 0.05, 0.035, 0), 0.012, 0.026)
+	var glow: float = 0.022 if frame == "fire" else 0.016
+	m.cylinder("glow_cyan", Vector3(0.495, 0.035, 0), 0.012, glow)
+	# 電池: 黒い箱に光る窓
+	m.box("black", Vector3(0.12, -0.015, 0), Vector3(0.07, 0.05, 0.036))
+	m.box("glow_cyan", Vector3(0.12, -0.012, 0), Vector3(0.05, 0.012, 0.038))
+	# 引き金、握り、銃床
+	m.box("black", Vector3(0.025, -0.012, 0), Vector3(0.05, 0.006, 0.014))
+	m.box("black", Vector3(0.025, -0.003, 0), Vector3(0.005, 0.016, 0.006))
+	m.box("black", Vector3(-0.16, 0.03, 0), Vector3(0.2, 0.05, 0.034))
+	m.box("black", Vector3(-0.26, 0.005, 0), Vector3(0.03, 0.1, 0.04))
+	m.at(Vector3(-0.012, 0, 0), Vector3(0, 0, -15))
+	m.box("black", Vector3(0, -0.05, 0), Vector3(0.032, 0.1, 0.03))
+	if hands:
+		_right_hand(m, 0.1)
+		m.at(Vector3.ZERO)
+		if frame not in ["reload_out", "reload_in"]:
+			_left_hand(m, Vector3(0.31, 0.0, -0.005))
+	m.at(Vector3.ZERO)
+	return m
+
+
+## 未来の銃: 跳ね返る弾。太く短い本体、円盤の発射口、桃色に光る電池の弾倉。
+func _ricochet(frame: String, hands: bool) -> GunModel:
+	var m: GunModel = GunModel.new()
+	m.box("black", Vector3(0.07, 0.035, 0), Vector3(0.24, 0.07, 0.05))
+	m.box("metal", Vector3(0.07, 0.075, 0), Vector3(0.2, 0.012, 0.04))
+	m.box("glow_pink", Vector3(0.13, 0.035, 0.026), Vector3(0.08, 0.008, 0.002))
+	# 照準: 後ろの切り欠きと、先が光る前の柱
+	for side: float in [-1.0, 1.0]:
+		m.box("silver", Vector3(-0.03, 0.09, side * 0.009), Vector3(0.014, 0.02, 0.008))
+	m.box("silver", Vector3(0.17, 0.087, 0), Vector3(0.012, 0.014, 0.006))
+	m.box("glow_pink", Vector3(0.17, 0.0955, 0), Vector3(0.012, 0.003, 0.006))
+	# 太い銃身と、円盤の発射口
+	m.cylinder("metal", Vector3(0.25, 0.035, 0), 0.12, 0.026)
+	var disc: float = 0.036 if frame == "fire" else 0.03
+	m.cylinder("glow_pink", Vector3(0.316, 0.035, 0), 0.01, disc)
+	m.cylinder("black", Vector3(0.322, 0.035, 0), 0.004, 0.014)
+	# 電池の弾倉
+	m.box("black", Vector3(0.11, -0.003, 0), Vector3(0.05, 0.016, 0.04))
+	if frame != "reload_out":
+		var drop: float = 0.03 if frame == "reload_in" else 0.0
+		m.box("glow_pink", Vector3(0.11, -0.04 - drop, 0), Vector3(0.036, 0.06, 0.03))
+		m.box("black", Vector3(0.11, -0.073 - drop, 0), Vector3(0.042, 0.01, 0.034))
+	# 引き金、握り、銃床
+	m.box("black", Vector3(0.025, -0.012, 0), Vector3(0.05, 0.006, 0.014))
+	m.box("black", Vector3(0.025, -0.003, 0), Vector3(0.005, 0.016, 0.006))
+	m.box("metal", Vector3(-0.12, 0.03, 0), Vector3(0.14, 0.05, 0.04))
+	m.box("black", Vector3(-0.2, 0.01, 0), Vector3(0.03, 0.09, 0.044))
+	m.at(Vector3(-0.012, 0, 0), Vector3(0, 0, -15))
+	m.box("black", Vector3(0, -0.05, 0), Vector3(0.032, 0.1, 0.03))
+	if hands:
+		_right_hand(m, 0.1)
+		m.at(Vector3.ZERO)
+		if frame == "reload_in":
+			_left_hand(m, Vector3(0.11, -0.15, -0.005))
+		elif frame != "reload_out":
+			_left_hand(m, Vector3(0.22, -0.005, -0.005))
+	m.at(Vector3.ZERO)
+	return m
+
+
 func _fist(m: GunModel, center: Vector3, degrees: Vector3, side: float) -> void:
 	# 拳の軸でひねり (x)、上へ向け (z)、内側へ向ける (y) の順に回す。
 	var turn: Basis = Basis(Vector3.UP, deg_to_rad(degrees.y)) * Basis(Vector3.BACK, deg_to_rad(degrees.z)) * Basis(Vector3.RIGHT, deg_to_rad(degrees.x))
@@ -580,6 +674,21 @@ func _make_sounds() -> void:
 		[0.0, 0.3, 140.0, 40.0, 0.65, 0.2, 14.0, 1.0],
 		[0.01, 0.9, 0.0, 0.0, 1.0, 0.035, 4.0, 0.6],
 	], [0.18, 0.3])
+	# 未来の銃: レーザーは高い音から下がる光線の音、跳ね返る弾は低い音から上がる「ぽん」。熱くなりすぎると、空気が抜ける音
+	_mix("shoot_laser", [
+		[0.0, 0.1, 2600.0, 700.0, 0.08, 0.5, 22.0, 0.8],
+		[0.0, 0.07, 1300.0, 350.0, 0.15, 0.5, 30.0, 0.5],
+		[0.0, 0.01, 0.0, 0.0, 1.0, 0.9, 200.0, 0.4],
+	])
+	_mix("shoot_ricochet", [
+		[0.0, 0.012, 2200.0, 2200.0, 1.0, 0.9, 200.0, 0.7],
+		[0.0, 0.16, 500.0, 1500.0, 0.1, 0.4, 18.0, 0.9],
+		[0.0, 0.18, 110.0, 50.0, 0.5, 0.2, 25.0, 0.8],
+	], [0.09, 0.35])
+	_mix("overheat", [
+		[0.0, 0.9, 0.0, 0.0, 1.0, 0.55, 3.5, 0.55],
+		[0.0, 0.35, 1100.0, 300.0, 0.15, 0.4, 6.0, 0.5],
+	] + _click(0.0, 2600.0, 0.6))
 	# 銃の動き
 	_mix("pump", _scrape(0.0, 0.07, 0.35) + _click(0.07, 1600.0, 0.8) + _scrape(0.12, 0.06, 0.3) + _click(0.2, 2000.0, 0.9))
 	_mix("bolt", _click(0.0, 2200.0, 0.6) + _scrape(0.05, 0.08, 0.35) + _click(0.13, 1700.0, 0.8) + _scrape(0.22, 0.07, 0.3) + _click(0.3, 1900.0, 0.8) + _click(0.38, 2400.0, 0.6))

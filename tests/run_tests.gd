@@ -64,6 +64,9 @@ func _run() -> void:
 	_test_net_parts()
 	await _test_versus_combat()
 	await _test_weapons_in_hand()
+	_test_heat_state()
+	_test_bounce_trace()
+	await _test_future_guns()
 	await _test_gun_view()
 	_test_body_pose()
 	await _test_versus_model()
@@ -2545,3 +2548,125 @@ func _test_versus_maps() -> void:
 	VersusMain.next_mode = VersusMain.Mode.OFFLINE
 	Title.go_to(self)
 	await _seconds(0.3)
+
+
+## 熱で撃つ銃 (レーザー): 弾を使わず熱が溜まり、熱くなりすぎると冷めきるまで撃てない。
+func _test_heat_state() -> void:
+	var laser: WeaponSettings = load("res://config/weapons/laser.tres") as WeaponSettings
+	var state: WeaponState = WeaponState.new(laser)
+	var step: float = 1.0 / 60.0
+	var shots: int = 0
+	var ticks: int = 0
+	while not state.overheated and ticks < 600:
+		if state.advance(step, true) == WeaponState.FireResult.FIRED:
+			shots += 1
+		ticks += 1
+	var expected: int = ceili(1.0 / laser.heat_per_shot - 0.0001)
+	_check("レーザー: 撃ち続けると、決まった数で熱くなりすぎる", state.overheated and shots == expected, [shots, expected])
+	_check("レーザー: 弾は減らず、リロードもできない", state.ammo == laser.magazine_size and not state.start_reload(), state.ammo)
+	var blocked: bool = true
+	var waited: float = 0.0
+	var fired_when_cool: bool = false
+	while state.overheated and waited < 10.0:
+		var result: WeaponState.FireResult = state.advance(step, true)
+		waited += step
+		if state.overheated:
+			blocked = blocked and result != WeaponState.FireResult.FIRED
+		else:
+			fired_when_cool = result == WeaponState.FireResult.FIRED
+	var lockout: float = 1.0 / laser.overheat_cool_per_second
+	_check("レーザー: 熱くなりすぎると、冷めきるまで撃てない", blocked and absf(waited - lockout) < 0.1, [waited, lockout])
+	_check("レーザー: 冷めきると、すぐまた撃てる", fired_when_cool and is_equal_approx(state.heat, laser.heat_per_shot), state.heat)
+	# 少し撃ってやめると、間を置いてから冷める。
+	var before: float = state.heat
+	state.advance(laser.heat_cool_delay * 0.5, false)
+	var held_heat: float = state.heat
+	state.advance(laser.heat_cool_delay + 0.5, false)
+	_check("レーザー: 撃つのをやめると、少し間を置いてから冷める", is_equal_approx(held_heat, before) and state.heat < before, [before, held_heat, state.heat])
+
+
+## 跳ね返る弾の道筋: 壁で鏡のように跳ね返り、体に当たると止まり、届く距離は道のりの合計。
+func _test_bounce_trace() -> void:
+	# x = 3 の壁だけがある世界。体は z < -1 の所に立っている (x = 0 の線)。
+	var body: Object = RefCounted.new()
+	var wall: Object = RefCounted.new()
+	var resolve: Callable = func(from: Vector3, to: Vector3) -> Dictionary:
+		var direction: Vector3 = to - from
+		if from.x < 2.99 and to.x >= 3.0:
+			var t: float = (3.0 - from.x) / direction.x
+			return {"collider": wall, "position": from + direction * t, "normal": Vector3(-1, 0, 0)}
+		if absf(from.x) > 0.01 and signf(from.x) != signf(to.x):
+			var t: float = -from.x / direction.x
+			var at: Vector3 = from + direction * t
+			if at.z < -1.0:
+				return {"collider": body, "position": at, "normal": -direction.normalized()}
+		return {}
+	var is_body: Callable = func(collider: Object) -> bool: return collider == body
+	var aim: Vector3 = Vector3(3, 0, -4).normalized()
+	var path: Array[Dictionary] = Ballistics.trace(resolve, Vector3(0, 0, 6), aim, 50.0, 3, is_body)
+	var bounced: Vector3 = (path[1]["to"] - path[1]["from"]).normalized() if path.size() > 1 else Vector3.ZERO
+	_check("跳ね返り: 壁で鏡のように向きが変わる", path.size() == 2 and bounced.is_equal_approx(Vector3(-3, 0, -4).normalized()), bounced)
+	_check("跳ね返り: 体に当たると止まり、道のりは跳ね返る前と後の合計", path[1]["hit"].get("collider") == body and absf(path[1]["distance"] - 10.0) < 0.05, path[1]["distance"])
+	var none: Array[Dictionary] = Ballistics.trace(resolve, Vector3(0, 0, 6), aim, 50.0, 0, is_body)
+	_check("跳ね返らない銃は、壁で止まる", none.size() == 1 and none[0]["hit"].get("collider") == wall, none.size())
+	var short: Array[Dictionary] = Ballistics.trace(resolve, Vector3(0, 0, 6), aim, 7.0, 3, is_body)
+	_check("跳ね返った後も、届く距離までしか飛ばない", short.size() == 2 and short[1]["hit"].is_empty() and absf(short[1]["distance"] - 7.0) < 0.01, short.size())
+
+
+## 未来の銃を実際に撃つ: 跳ね返る弾は壁の向こうの相手に当たり、レーザーは光の筋を出して熱くなる。
+func _test_future_guns() -> void:
+	await _place(Vector3(4, 0.05, 8))
+	var wall: StaticBody3D = StaticBody3D.new()
+	var shape: CollisionShape3D = CollisionShape3D.new()
+	var box: BoxShape3D = BoxShape3D.new()
+	box.size = Vector3(0.4, 4, 11)
+	shape.shape = box
+	wall.add_child(shape)
+	wall.position = Vector3(3.2, 2, 1.5)
+	root.add_child(wall)
+	var cover: StaticBody3D = wall.duplicate() as StaticBody3D
+	(cover.get_child(0) as CollisionShape3D).shape = BoxShape3D.new()
+	((cover.get_child(0) as CollisionShape3D).shape as BoxShape3D).size = Vector3(1.6, 4, 0.3)
+	cover.position = Vector3(0, 2, 2)
+	root.add_child(cover)
+	var me: Player = _spawn_versus(Vector3(0, 0.05, 6), false)
+	var target: Player = _spawn_versus(Vector3(0, 0.05, -2), false)
+	await _seconds(0.3)
+	var ricochet: WeaponSettings = load("res://config/weapons/ricochet.tres") as WeaponSettings
+	me.weapon.take(ricochet, 12)
+	await _seconds(ricochet.draw_time + 0.1)
+	# 壁の、自分と相手の真ん中の高さを狙う。直接は遮られて見えない。
+	var mid: Vector3 = Vector3(3.0, (me.eye_position().y + target.body_center().y) * 0.5, 2.0)
+	var aim: Vector3 = me.eye_position().direction_to(mid)
+	me.yaw = atan2(-aim.x, -aim.z)
+	me.pitch = asin(aim.y)
+	var direct: Dictionary = me.weapon.cast(me.eye_position(), target.body_center(), Player.WORLD_MASK)
+	await _seconds(0.1)
+	me.input.shoot_pressed = true
+	await _seconds(0.2)
+	_check("跳ね返る弾: 遮られた相手に、壁で跳ね返って当たる", not direct.is_empty() and target.health == target.max_health - ricochet.damage, [direct.is_empty(), target.health])
+	var beams: int = me.weapon.find_children("*", "Beam", false, false).size()
+	_check("跳ね返る弾: 跳ね返った区間ごとに光の筋が出る", beams == 2, beams)
+	# レーザー: 押し続けると熱くなりすぎて止まり、弾は減らない。
+	var laser: WeaponSettings = load("res://config/weapons/laser.tres") as WeaponSettings
+	me.weapon.swap(laser, 0)
+	await _seconds(laser.draw_time + 0.1)
+	cover.queue_free()
+	target.respawn(Transform3D(Basis.IDENTITY, Vector3(0, 0.05, -2)), 16)
+	await _seconds(0.1)
+	_aim_at(me, target.body_center())
+	me.yaw = 0.0
+	me.input.shoot_held = true
+	await _seconds(0.15)
+	var beam_seen: bool = me.weapon.find_children("*", "Beam", false, false).size() > 0
+	await _seconds(2.0)
+	var state: WeaponState = me.weapon.state
+	var hp_after: int = target.health
+	var fired_count: int = state.shots_fired
+	_check("レーザー: 当たり、光の筋が出て、撃ち続けると熱くなりすぎる", beam_seen and hp_after < target.max_health and state.overheated and state.ammo == laser.magazine_size, [beam_seen, hp_after, state.overheated])
+	await _seconds(0.3)
+	_check("レーザー: 熱くなりすぎている間は、押していても撃てない", state.shots_fired == fired_count and state.overheated, [fired_count, state.shots_fired])
+	me.input.shoot_held = false
+	for node: Node in [me, target, wall]:
+		node.queue_free()
+	await _seconds(0.2)
